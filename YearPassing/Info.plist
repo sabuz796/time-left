@@ -20,5 +20,15 @@
     <true/>
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
+    <key>SUFeedURL</key>
+    <string>https://github.com/sabuz796/time-left/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key>
+    <string>Vc7TKoYJICvzt45c7s+0rSJL6jFcrMzYsDgRl2Enizo=</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <key>SUAutomaticallyUpdate</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>604800</integer>
 </dict>
 </plist>

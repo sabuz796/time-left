@@ -1,6 +1,8 @@
 import AppKit
+import Combine
 import SwiftUI
 import ServiceManagement
+import Sparkle
 import UserNotifications
 
 extension Scope {
@@ -53,10 +55,51 @@ struct YearPassingApp: App {
     @AppStorage("timerNotifiedEndDate") private var notifiedEndDateRaw = 0.0
     @State private var now = Date()
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    /// Kept alive for the app's lifetime: it owns the updater and Sparkle's
+    /// update windows ("Check for updates now" goes through it).
+    private let updaterController: SPUStandardUpdaterController
+    private var updater: SPUUpdater { updaterController.updater }
+    /// Sparkle keeps its own settings in UserDefaults; these mirror them so
+    /// the checkbox and picker redraw when changed. Defaults live in Info.plist.
+    @State private var autoUpdate: Bool
+    @State private var updateCheckDays: Int
     @State private var bounceUp = false
     @State private var notificationsAllowed = true
     /// Bumped each minute so `calculateProgress` runs 60× less often (#7).
     @State private var lastProgressMinute = -1
+    /// The gear flips the panel to settings and back.
+    @State private var showSettings = false
+
+    init() {
+        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        // The checkbox follows "checks" only: that's the setting that makes
+        // network calls, so "off" really means no network.
+        _autoUpdate = State(initialValue: updaterController.updater.automaticallyChecksForUpdates)
+        _updateCheckDays = State(initialValue: Self.checkDays(updaterController.updater))
+    }
+
+    private static func checkDays(_ updater: SPUUpdater) -> Int {
+        max(1, Int((updater.updateCheckInterval / 86_400).rounded()))
+    }
+
+    /// Sparkle's own update window can change these behind our back, so
+    /// re-read them each time settings open.
+    private func syncUpdateSettings() {
+        autoUpdate = updater.automaticallyChecksForUpdates
+        updateCheckDays = Self.checkDays(updater)
+    }
+
+    /// Off = no checks at all, so the app makes no network calls.
+    private func setAutoUpdate(_ enabled: Bool) {
+        updater.automaticallyChecksForUpdates = enabled
+        updater.automaticallyDownloadsUpdates = enabled
+        autoUpdate = enabled
+    }
+
+    private func setUpdateCheckDays(_ days: Int) {
+        updater.updateCheckInterval = Double(days) * 86_400
+        updateCheckDays = days
+    }
 
     // MARK: - Panel rhythm (one scale: 4 / 8 / 12 / 16 / 20)
     private enum Pad {
@@ -173,42 +216,19 @@ struct YearPassingApp: App {
     var body: some Scene {
         MenuBarExtra {
             VStack(spacing: Pad.gap) {
-                scopePills
-                ringHero(scope: selectedScope)
-                // Small air above the swap region: the ring's stroke bleeds
-                // into this seam, so it can't be zero — but it doesn't need 24pt.
-                Color.clear
-                    .frame(height: 8)
-                // Both blocks stay ALIVE and swap by opacity. If/else made the
-                // panel resize on every tab switch, and the MenuBarExtra
-                // window re-anchors on resize — dropping ~50px below the menu
-                // bar on the Timer tab. Constant height = window never resizes
-                // = never detaches.
+                // Same swap trick as the Timer tab: both views stay alive and
+                // trade opacity, so the panel height never changes and the
+                // window never detaches from the menu bar.
                 ZStack {
-                    scopeRows
-                        .frame(maxWidth: .infinity)
-                        .opacity(selectedScope == .timer ? 0 : 1)
-                        // Hidden block must not eat clicks (its rows are buttons)
-                        .allowsHitTesting(selectedScope != .timer)
-                    timerControls
-                        // Top-align: the region is as tall as the 4 rows, so
-                        // centering left a void above AND below the timer
-                        // block. Top-anchored, the leftover space joins the
-                        // pre-divider spacer below — same footer position on
-                        // every tab, so window height stays constant.
+                    mainContent
+                        .opacity(showSettings ? 0 : 1)
+                        .allowsHitTesting(!showSettings)
+                    settingsView
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .opacity(selectedScope == .timer ? 1 : 0)
-                        .allowsHitTesting(selectedScope == .timer)
+                        .opacity(showSettings ? 1 : 0)
+                        .allowsHitTesting(showSettings)
                 }
-                .animation(.easeInOut(duration: 0.35), value: selectedScope)
-                Spacer(minLength: 0)
-                Divider()
-                Toggle("Launch at Login", isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { toggleLaunchAtLogin($0) }
-                ))
-                .toggleStyle(.checkbox)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(.easeInOut(duration: 0.25), value: showSettings)
                 Divider()
                 Text("“Life is too short to be unhappy.”")
                     .font(.caption2)
@@ -239,8 +259,26 @@ struct YearPassingApp: App {
                     .foregroundStyle(.secondary)
                     .contentShape(Capsule())
                     .buttonStyle(CapsulePress())
+
+                    Button {
+                        if !showSettings { syncUpdateSettings() }
+                        showSettings.toggle()
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.callout)
+                            .padding(.horizontal, Pad.row + 2)
+                            .padding(.vertical, Pad.pill)
+                            .background(Capsule().fill(Color.primary.opacity(showSettings ? 0.16 : 0.07)))
+                            .foregroundStyle(showSettings ? Color.primary : Color.secondary)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(CapsulePress())
+                    .accessibilityLabel("Settings")
+                    .help("Settings")
                 }
             }
+            // Reopening the panel always lands on the main view.
+            .onDisappear { showSettings = false }
             .padding(.horizontal, Pad.outer)
             .padding(.vertical, Pad.gap)
             .frame(minWidth: 260, idealWidth: 280)
@@ -258,6 +296,7 @@ struct YearPassingApp: App {
                 // Timer tab keeps the stopwatch even when idle, so the panel
                 // and the bar agree on which scope is open.
                 Image(systemName: (timerRunning || flashActive || selectedScope == .timer) ? "stopwatch" : "hourglass")
+                    .accessibilityHidden(true)
                 if timerRunning {
                     Text(TimerLogic.countdownText(timerRemaining))
                         .monospacedDigit()
@@ -271,15 +310,20 @@ struct YearPassingApp: App {
                     // a wrong number in an app showing a right one.
                     Text("timer")
                 } else {
-                    Text("\(selectedScope.letter): \(Int(progress.value(for: selectedScope) * 100))%")
+                    let pct = Int(progress.value(for: selectedScope) * 100)
+                    Text("\(selectedScope.letter): \(pct)%")
                         .monospacedDigit()
+                        // VoiceOver: "Year 71% passed", not "hourglass, Y: 71%".
+                        .accessibilityLabel("\(selectedScope.name) \(pct)% passed")
                 }
             }
-            .onReceive(timer) { _ in
-                now = Date()
+            .onReceive(timer) { tick in
+                let minute = Calendar.current.component(.minute, from: tick)
+                // Touching `now` redraws the label. Only do it every 0.5s while a
+                // timer counts down or flashes; otherwise once a minute is enough.
+                guard timerEndDateRaw > 0 || minute != lastProgressMinute else { return }
+                now = tick
                 if flashActive { bounceUp.toggle() }
-                // Calendar math is per-minute-accurate; the tick is 0.5s.
-                let minute = Calendar.current.component(.minute, from: now)
                 if minute != lastProgressMinute {
                     lastProgressMinute = minute
                     progress = calculateProgress(now: now)
@@ -300,6 +344,153 @@ struct YearPassingApp: App {
             }
         }
         .menuBarExtraStyle(.window)
+    }
+
+    /// Scope pills, ring and the rows/timer swap: everything above the footer.
+    private var mainContent: some View {
+        VStack(spacing: Pad.gap) {
+            scopePills
+            ringHero(scope: selectedScope)
+            // Small air above the swap region: the ring's stroke bleeds
+            // into this seam, so it can't be zero — but it doesn't need 24pt.
+            Color.clear
+                .frame(height: 8)
+            // Both blocks stay ALIVE and swap by opacity. If/else made the
+            // panel resize on every tab switch, and the MenuBarExtra
+            // window re-anchors on resize — dropping ~50px below the menu
+            // bar on the Timer tab. Constant height = window never resizes
+            // = never detaches.
+            ZStack {
+                scopeRows
+                    .frame(maxWidth: .infinity)
+                    .opacity(selectedScope == .timer ? 0 : 1)
+                    // Hidden block must not eat clicks (its rows are buttons)
+                    .allowsHitTesting(selectedScope != .timer)
+                timerControls
+                    // Top-align: the region is as tall as the 4 rows, so
+                    // centering left a void above AND below the timer
+                    // block. Top-anchored, the leftover space joins the
+                    // pre-divider spacer below — same footer position on
+                    // every tab, so window height stays constant.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .opacity(selectedScope == .timer ? 1 : 0)
+                    .allowsHitTesting(selectedScope == .timer)
+            }
+            .animation(.easeInOut(duration: 0.35), value: selectedScope)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Template image, so it takes the text colour in light and dark mode.
+    private static let githubMark: NSImage? = {
+        let image = Bundle.main.image(forResource: "github-mark")
+        image?.isTemplate = true
+        return image
+    }()
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+
+    /// Re-read on every redraw; `now` ticks at least once a minute.
+    private var lastCheckedText: String {
+        guard let date = updater.lastUpdateCheckDate else { return "Never" }
+        return date.formatted(.relative(presentation: .named))
+    }
+
+    private var settingsView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button {
+                    showSettings = false
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.callout.weight(.semibold))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(CapsulePress())
+                .accessibilityLabel("Back")
+                Spacer()
+                Text("Settings")
+                    .font(.headline)
+                Spacer()
+                // Balances the back button so the title stays centred.
+                Color.clear.frame(width: 24, height: 24)
+            }
+
+            Toggle("Launch at Login", isOn: Binding(
+                get: { launchAtLogin },
+                set: { toggleLaunchAtLogin($0) }
+            ))
+            .toggleStyle(.checkbox)
+
+            Divider()
+
+            Toggle("Auto-update", isOn: Binding(
+                get: { autoUpdate },
+                set: { setAutoUpdate($0) }
+            ))
+            .toggleStyle(.checkbox)
+
+            HStack {
+                Text("Check for updates")
+                    .foregroundStyle(autoUpdate ? .primary : .secondary)
+                Spacer(minLength: Pad.row)
+                Picker("Check for updates", selection: Binding(
+                    get: { updateCheckDays },
+                    set: { setUpdateCheckDays($0) }
+                )) {
+                    Text("Daily").tag(1)
+                    Text("Weekly").tag(7)
+                    Text("Monthly").tag(30)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .disabled(!autoUpdate)
+            }
+
+            Button {
+                // Menu bar apps aren't active by default; without this
+                // Sparkle's window opens behind whatever app is in front.
+                NSApp.activate(ignoringOtherApps: true)
+                updaterController.checkForUpdates(nil)
+            } label: {
+                Label("Check for updates now", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.callout)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Pad.pill)
+                    .background(Capsule().fill(Color.primary.opacity(0.07)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(CapsulePress())
+
+            Text("Last checked: \(lastCheckedText)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Divider()
+
+            HStack {
+                Text("Time Left v\(appVersion)")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Link(destination: URL(string: "https://github.com/sabuz796/time-left")!) {
+                    if let mark = Self.githubMark {
+                        Image(nsImage: mark)
+                            .resizable()
+                            .frame(width: 16, height: 16)
+                    } else {
+                        Text("GitHub")
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("GitHub")
+                .help("Open Time Left on GitHub")
+            }
+            .font(.caption)
+        }
     }
 
     private func ringHero(scope: Scope) -> some View {
@@ -357,6 +548,8 @@ struct YearPassingApp: App {
             }
         }
         .frame(width: 120, height: 120)
+        // One VoiceOver stop reading the centre text, e.g. "71%, 104 days left".
+        .accessibilityElement(children: .combine)
     }
 
     private var timerControls: some View {
