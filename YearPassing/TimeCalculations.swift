@@ -61,24 +61,23 @@ private func leftLabel(days: Int) -> String {
 }
 
 func calculateProgress(now: Date = Date(), calendar: Calendar = .current) -> TimeProgress {
-    // Day progress
-    let hour = calendar.component(.hour, from: now)
-    let minute = calendar.component(.minute, from: now)
-    let dayProgress = Double(hour * 60 + minute) / (24.0 * 60.0)
+    // Day progress — real elapsed time over the real day length, so 23h/25h
+    // clock-change days agree with the "h m left" label.
+    let startOfDay = calendar.startOfDay(for: now)
+    let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86_400)
+    let dayProgress = now.timeIntervalSince(startOfDay) / endOfDay.timeIntervalSince(startOfDay)
 
-    // Week progress — 6/7 on the last day, 7/7 at the very end of it
-    let weekProgress = (Double(weekOffset(calendar, date: now))
-        + Double(hour * 60 + minute) / (24.0 * 60.0)) / 7.0
+    // Week, month, year: whole days elapsed plus today's fraction, so all
+    // four scopes move smoothly instead of jumping at midnight.
+    let weekProgress = (Double(weekOffset(calendar, date: now)) + dayProgress) / 7.0
 
-    // Month progress
     let dayOfMonth = calendar.component(.day, from: now)
     let daysInMonth = calendar.range(of: .day, in: .month, for: now)?.count ?? 30
-    let monthProgress = Double(dayOfMonth - 1) / Double(daysInMonth)
+    let monthProgress = (Double(dayOfMonth - 1) + dayProgress) / Double(daysInMonth)
 
-    // Year progress
     let dayOfYear = calendar.ordinality(of: .day, in: .year, for: now) ?? 1
     let daysInYear = calendar.range(of: .day, in: .year, for: now)?.count ?? 365
-    let yearProgress = Double(dayOfYear - 1) / Double(daysInYear)
+    let yearProgress = (Double(dayOfYear - 1) + dayProgress) / Double(daysInYear)
 
     return TimeProgress(day: dayProgress, week: weekProgress, month: monthProgress, year: yearProgress)
 }

@@ -65,6 +65,24 @@ struct Tests {
         check("month label: Jan 1 has 30 days left",
               timeLeftLabel(for: .month, now: date(2026, 1, 1), calendar: cal), "30 days left")
 
+        // Clock-change days are 23h / 25h long: progress must use real elapsed
+        // time, matching the "h m left" label, not hour*60+minute / 1440.
+        var ny = Calendar(identifier: .gregorian)
+        ny.timeZone = TimeZone(identifier: "America/New_York")!
+        let springForward3am = ny.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 3))!
+        check("DST spring: 3 AM is 2h of a 23h day",
+              abs(calculateProgress(now: springForward3am, calendar: ny).day - 2.0 / 23.0) < 1e-9, true)
+        let fallBack3am = ny.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 3))!
+        check("DST fall: 3 AM is 4h of a 25h day",
+              abs(calculateProgress(now: fallBack3am, calendar: ny).day - 4.0 / 25.0) < 1e-9, true)
+
+        // Month and year move through the day, like week, instead of jumping at midnight.
+        let jan1Noon = date(2026, 1, 1, 12)
+        check("month progress: Jan 1 noon is half a day in",
+              abs(calculateProgress(now: jan1Noon, calendar: cal).month - 0.5 / 31.0) < 1e-9, true)
+        check("year progress: Jan 1 noon is half a day in",
+              abs(calculateProgress(now: jan1Noon, calendar: cal).year - 0.5 / 365.0) < 1e-9, true)
+
         // The ring must use the duration the timer started with.
         let now = date(2026, 10, 11, 12)
         let end30 = now.addingTimeInterval(30 * 60).timeIntervalSince1970
