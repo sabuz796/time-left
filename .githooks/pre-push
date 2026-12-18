@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops a push that contains private information.
+# Turn on once per clone: git config core.hooksPath .githooks
+exec "$(git rev-parse --show-toplevel)/scripts/check_private_info.sh" --push "$1"
