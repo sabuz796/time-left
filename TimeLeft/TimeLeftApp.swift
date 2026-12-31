@@ -122,6 +122,10 @@ struct TimeLeftApp: App {
         now = Date()
         if countdown.isFlashing && !reduceMotion { bounceUp.toggle() }
         if countdown.isExpired && !countdown.isFlashing { resetTimer() }
+        if countdown.isImpossible { // start it over, better than showing 24:04:59
+            timerEndDateRaw = now.addingTimeInterval(Double(min(startedMinutes, 60)) * 60).timeIntervalSince1970
+            scheduleTimerNotification()
+        }
     }
 
     private func select(_ scope: Scope) {
@@ -161,15 +165,15 @@ struct TimeLeftApp: App {
                 } else {
                     Text("“Life is too short to be unhappy.”")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .frame(maxWidth: .infinity)
                 }
                 HStack(spacing: Pad.row + 2) {
                     Link(destination: URL(string: "https://github.com/sabuz796/time-left/issues")!) {
-                        Label("Report Bug", systemImage: "exclamationmark.bubble")
+                        Text("Report Bug")
                             .frame(maxWidth: .infinity)
                             .greyCapsule()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
 
                     Button {
@@ -178,7 +182,7 @@ struct TimeLeftApp: App {
                         Text("Quit")
                             .frame(maxWidth: .infinity)
                             .greyCapsule()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                     .keyboardShortcut("q")
 
@@ -188,13 +192,15 @@ struct TimeLeftApp: App {
                         Image(systemName: "gearshape")
                             .padding(.horizontal, Pad.row + 2)
                             .greyCapsule(showSettings ? 0.16 : 0.07)
-                            .foregroundStyle(showSettings ? Color.primary : Color.secondary)
+                            .foregroundStyle(showSettings ? Color.primary : Color.quiet)
                     }
                     .accessibilityLabel("Settings")
                     .help("Settings")
                 }
                 .buttonStyle(CapsulePress())
             }
+            // It may have changed in System Settings since last time.
+            .onAppear { Task { await refreshNotificationPermission() } }
             // Reopening the panel always lands on the main view.
             .onDisappear { showSettings = false }
             .padding(.horizontal, Pad.outer)
@@ -211,9 +217,9 @@ struct TimeLeftApp: App {
                 if countdown.isRunning {
                     Text(countdown.text)
                         .monospacedDigit()
+                        .accessibilityLabel("Timer, \(countdown.text) left")
                 } else if countdown.isFlashing {
-                    let blink = Int(now.timeIntervalSince1970 * 2) % 2 == 0
-                    Text(blink ? "Done ✅" : "Time's up")
+                    Text("Time's up")
                 } else if selectedScope == .timer {
                     Text("timer")
                 } else {
@@ -224,7 +230,7 @@ struct TimeLeftApp: App {
                         .accessibilityLabel("\(selectedScope.name) \(pct)% passed")
                 }
             }
-            // Twice a second while a timer counts down or flashes, otherwise
+            // Twice a second while a timer counts down or has just ended, otherwise
             // asleep until the next minute starts. Restarts when a timer is
             // started or cleared.
             .task(id: timerEndDateRaw) {
@@ -237,6 +243,7 @@ struct TimeLeftApp: App {
                 }
             }
             .task {
+                if !Countdown.lengths.contains(timerDurationMinutes) { timerDurationMinutes = 5 }
                 // Asked once at launch, never over the panel mid-press. macOS
                 // only shows the prompt the first time.
                 _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
@@ -295,7 +302,7 @@ struct TimeLeftApp: App {
                             .monospacedDigit()
                         Text("left")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     } else if countdown.isExpired {
                         Text("Done ✅")
                             .font(.system(size: 20, weight: .bold, design: .rounded))
@@ -303,14 +310,14 @@ struct TimeLeftApp: App {
                             .animation(.spring(response: 0.3, dampingFraction: 0.5), value: bounceUp)
                         Text("timer finished")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     } else {
                         Image(systemName: "stopwatch")
                             .font(.system(size: 30))
                             .foregroundStyle(scope.color)
                         Text("no timer")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.quiet)
                     }
                 } else {
                     Text("\(Int(pct * 100))%")
@@ -319,7 +326,7 @@ struct TimeLeftApp: App {
                         .contentTransition(.numericText())
                     Text(timeLeftLabel(for: scope, now: now))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.quiet)
                         .id(scope)
                         .transition(.opacity)
                 }
@@ -335,7 +342,7 @@ struct TimeLeftApp: App {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             HStack(spacing: Pad.row) {
-                ForEach([5, 10, 15, 30, 60], id: \.self) { minutes in
+                ForEach(Countdown.lengths, id: \.self) { minutes in
                     let selected = timerDurationMinutes == minutes
                     Button {
                         timerDurationMinutes = minutes
@@ -356,6 +363,7 @@ struct TimeLeftApp: App {
                     }
                     .frame(maxWidth: .infinity)
                     .disabled(countdown.isRunning)
+                    .accessibilityLabel(minutes >= 60 ? "1 hour" : "\(minutes) minutes") // not "5 metres"
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -379,7 +387,7 @@ struct TimeLeftApp: App {
                     ? "Countdown keeps running in the menu bar."
                     : "Notifications are off in System Settings.")
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                     .multilineTextAlignment(.center)
             }
             Spacer(minLength: Pad.gap)
@@ -397,7 +405,7 @@ struct TimeLeftApp: App {
                     Text(scope.name)
                         .font(.callout.weight(selectedScope == scope ? .semibold : .regular))
                         // scope.color would wash out on its own tint.
-                        .foregroundStyle(selectedScope == scope ? Color.primary : Color.secondary)
+                        .foregroundStyle(selectedScope == scope ? Color.primary : Color.quiet)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
                         .background(
@@ -425,13 +433,15 @@ struct TimeLeftApp: App {
                     HStack(spacing: Pad.row + 2) {
                         Text(scope.name)
                             .font(.callout.weight(isActive ? .semibold : .regular))
-                            .foregroundStyle(isActive ? Color.primary : Color.secondary)
+                            .foregroundStyle(isActive ? Color.primary : Color.quiet)
                             .frame(width: 48, alignment: .leading)
                         ProgressView(value: pct)
                             .tint(scope.color)
+                            .allowsHitTesting(false) // or it swallows clicks meant for the row
+                            .accessibilityHidden(true) // or VoiceOver calls the row a progress bar
                         Text("\(Int(pct * 100))%")
                             .font(.callout.monospacedDigit())
-                            .foregroundStyle(isActive ? Color.primary : Color.secondary)
+                            .foregroundStyle(isActive ? Color.primary : Color.quiet)
                             .frame(width: 56, alignment: .trailing)
                     }
                     .padding(.horizontal, Pad.row + 2)
@@ -443,8 +453,6 @@ struct TimeLeftApp: App {
                     .contentShape(Rectangle())
                 }
                 .accessibilityAddTraits(isActive ? .isSelected : [])
-                // Keeps a visible focus ring for Full Keyboard Access.
-                .focusable()
             }
         }
     }

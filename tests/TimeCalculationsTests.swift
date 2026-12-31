@@ -105,6 +105,16 @@ struct Tests {
         check("month progress: Feb 15 noon in a 28-day month",
               abs(progress(of: .month, now: date(2026, 2, 15, 12), calendar: cal) - 14.5 / 28.0) < 1e-9, true)
 
+        // Damaged saved values or a clock moved back must not crash or run for days.
+        for end in [Double.infinity, 1e300] {
+            check("countdown: end \(end) is capped", Countdown(end: end, minutes: 5, now: Date()).text, "5:00")
+        }
+        check("countdown: silly length is capped", Countdown(end: 1e300, minutes: Int.max, now: Date()).text, "1:00:00")
+        check("countdown: clock moved back is noticed",
+              Countdown(end: 90_000, minutes: 5, now: Date(timeIntervalSince1970: 1_000)).isImpossible, true)
+        check("countdown: a fresh timer is fine",
+              Countdown(end: 1_300, minutes: 5, now: Date(timeIntervalSince1970: 1_000)).isImpossible, false)
+
         // Saved in the user's settings and shown in the panel: renaming a case loses their choice.
         check("scope: saved names", Scope.allCases.map(\.rawValue), ["day", "week", "month", "year", "timer"])
         check("scope: shown names", Scope.allCases.map(\.name), ["Day", "Week", "Month", "Year", "Timer"])
@@ -124,7 +134,7 @@ struct Tests {
         check("wrong length empties the ring", timer(after: 900, minutes: 5).elapsedFraction, 0.0)
 
         check("countdown: under an hour", timer(after: 1800 - 541).text, "9:01")
-        check("countdown: over an hour", timer(after: 1800 - 3849).text, "1:04:09")
+        check("countdown: a full hour", timer(after: 1800 - 3600, minutes: 60).text, "1:00:00")
         check("countdown: past the end", timer(after: 1860).text, "0:00")
         check("countdown: no timer", none.text, "0:00")
         check("isRunning: before the end", timer(after: 0).isRunning, true)

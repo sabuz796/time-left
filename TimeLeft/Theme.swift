@@ -45,6 +45,12 @@ extension View {
     }
 }
 
+extension ShapeStyle where Self == Color {
+    /// Grey text at 5:1 or better. The system's .secondary is only 3.95:1 on
+    /// white, too faint at the panel's small sizes.
+    static var quiet: Color { .primary.opacity(0.7) }
+}
+
 /// Press, hover and disabled states: `.plain` has none, and the system styles
 /// draw their own bezel over our capsules.
 struct CapsulePress: ButtonStyle {

@@ -48,7 +48,7 @@ struct SettingsView: View {
             if let loginProblem {
                 Text(loginProblem)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
             }
 
             Divider()
@@ -94,24 +94,26 @@ struct SettingsView: View {
 
             Text("Last checked: \(lastCheckedText)")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
 
             Divider()
 
             HStack {
                 Text("Time Left v\(appVersion)")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quiet)
                 Spacer()
                 Link(destination: URL(string: "https://github.com/sabuz796/time-left")!) {
                     if let mark = Self.githubMark {
                         Image(nsImage: mark)
                             .resizable()
                             .frame(width: 16, height: 16)
+                            .frame(width: 24, height: 24, alignment: .trailing) // easier to click
+                            .contentShape(Rectangle())
                     } else {
                         Text("GitHub")
                     }
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.quiet)
                 .accessibilityLabel("GitHub")
                 .help("Open Time Left on GitHub")
             }
@@ -134,16 +136,24 @@ struct SettingsView: View {
     /// Re-read on every redraw; `now` ticks at least once a minute.
     private var lastCheckedText: String {
         guard let date = updater.lastUpdateCheckDate else { return "Never" }
-        return date.formatted(.relative(presentation: .named))
+        // Never "in 2 days" after a clock change, and in English like the rest of the app.
+        return min(date, now).formatted(.relative(presentation: .named).locale(Locale(identifier: "en")))
     }
 
     /// Sparkle's own update window and System Settings can change these behind
     /// our back, so re-read them each time settings open.
     private func sync() {
-        launchAtLogin = SMAppService.mainApp.status == .enabled
-        loginProblem = nil
+        syncLogin()
         autoUpdate = updater.automaticallyChecksForUpdates
-        updateCheckDays = max(1, Int((updater.updateCheckInterval / 86_400).rounded()))
+        // The nearest choice, so the menu is never blank whatever was saved.
+        let days = updater.updateCheckInterval / 86_400
+        updateCheckDays = days < 4 ? 1 : days < 18 ? 7 : 30
+    }
+
+    private func syncLogin() {
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled
+        loginProblem = status == .requiresApproval ? "Allow it in System Settings › Login Items." : nil
     }
 
     private func toggleLaunchAtLogin(_ enabled: Bool) {
@@ -153,15 +163,11 @@ struct SettingsView: View {
             } else {
                 try SMAppService.mainApp.unregister()
             }
-            loginProblem = nil
+            syncLogin()
         } catch {
             NSLog("Launch at Login toggle failed: \(error.localizedDescription)")
-            loginProblem = "Couldn't change this. Try again."
-        }
-        let status = SMAppService.mainApp.status
-        launchAtLogin = status == .enabled
-        if enabled && status == .requiresApproval {
-            loginProblem = "Allow it in System Settings › Login Items."
+            syncLogin()
+            loginProblem = loginProblem ?? "Couldn't change this. Try again."
         }
     }
 }

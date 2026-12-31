@@ -55,25 +55,34 @@ func progress(of scope: Scope, now: Date, calendar: Calendar = .current) -> Doub
 
 /// A countdown seen at one moment. The app saves `end` and `minutes`.
 struct Countdown {
-    /// How long the menu bar flashes "Done" before it goes back to normal.
+    /// How long the menu bar shows "Time's up" before it goes back to normal.
     static let flashSeconds: TimeInterval = 10
+
+    /// The lengths on offer, in minutes.
+    static let lengths = [5, 10, 15, 30, 60]
 
     let end: Double // seconds since 1970, 0 = no timer
     let minutes: Int
     let now: Date
 
-    private var left: TimeInterval { end - now.timeIntervalSince1970 }
+    private var length: TimeInterval { Double(min(max(minutes, 1), 60)) * 60 }
+    /// Never more than the whole length, so damaged saved values can't crash `text`.
+    private var left: TimeInterval { min(length, end - now.timeIntervalSince1970) }
+
+    /// More time left than it started with: the Mac's clock was moved back, or
+    /// the saved end is damaged.
+    var isImpossible: Bool { end - now.timeIntervalSince1970 > length + 1 }
 
     var isRunning: Bool { end > 0 && left > 0 }
     var isExpired: Bool { end > 0 && left <= 0 }
     var isFlashing: Bool { isExpired && -left < Self.flashSeconds }
 
     var elapsedFraction: Double {
-        guard end > 0, minutes > 0 else { return 0 }
-        return min(1, max(0, 1 - left / (Double(minutes) * 60)))
+        guard end > 0 else { return 0 }
+        return min(1, max(0, 1 - left / length))
     }
 
-    /// Time left: "9:41", or "1:04:09" for an hour or more.
+    /// Time left: "9:41", or "1:00:00" for a full hour.
     var text: String {
         let total = Int(max(0, left).rounded())
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
