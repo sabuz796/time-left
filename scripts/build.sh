@@ -32,19 +32,19 @@ swiftc -O \
   -target arm64-apple-macos13.0 \
   -sdk "$SDK" \
   "${SPARKLE_FLAGS[@]}" \
-  "$ROOT"/YearPassing/*.swift \
+  "$ROOT"/TimeLeft/*.swift \
   -o "$TMP/TimeLeft-arm64"
 swiftc -O \
   -target x86_64-apple-macos13.0 \
   -sdk "$SDK" \
   "${SPARKLE_FLAGS[@]}" \
-  "$ROOT"/YearPassing/*.swift \
+  "$ROOT"/TimeLeft/*.swift \
   -o "$TMP/TimeLeft-x86_64"
 lipo -create "$TMP/TimeLeft-arm64" "$TMP/TimeLeft-x86_64" \
   -output "$APP/Contents/MacOS/TimeLeft"
-cp "$ROOT/YearPassing/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/TimeLeft/Info.plist" "$APP/Contents/Info.plist"
 # GitHub mark (Octicons, MIT) as vector PDF: tinted as a template image.
-cp "$ROOT/YearPassing/github-mark.pdf" "$ROOT/YearPassing/AppIcon.icns" "$APP/Contents/Resources/"
+cp "$ROOT/TimeLeft/github-mark.pdf" "$ROOT/TimeLeft/AppIcon.icns" "$APP/Contents/Resources/"
 
 ditto "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 # The XPC services are only for sandboxed apps; this app isn't sandboxed.

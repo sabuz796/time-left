@@ -19,8 +19,8 @@ jobs:
       # number that doesn't go up means Sparkle never offers the update.
       - name: Check version numbers
         run: |
-          SHORT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" YearPassing/Info.plist)
-          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" YearPassing/Info.plist)
+          SHORT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" TimeLeft/Info.plist)
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" TimeLeft/Info.plist)
           if [ "v$SHORT" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match Info.plist version v$SHORT"
             exit 1

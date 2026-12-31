@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PLIST="$ROOT/YearPassing/Info.plist"
+PLIST="$ROOT/TimeLeft/Info.plist"
 DMG="$ROOT/dist/TimeLeft.dmg"
 SPARKLE_VERSION=$(sed -n 's/^SPARKLE_VERSION="\(.*\)"$/\1/p' "$ROOT/scripts/build.sh")
 SIGN="$ROOT/build/sparkle-$SPARKLE_VERSION/bin/sign_update"

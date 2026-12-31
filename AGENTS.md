@@ -2,7 +2,7 @@
 
 ## Project
 
-macOS SwiftUI menu-bar app (year progress display). Build scripts in `scripts/`, Swift sources in `YearPassing/`.
+macOS SwiftUI menu-bar app (year progress display). Build scripts in `scripts/`, Swift sources in `TimeLeft/`.
 
 ## Workflow Rules
 

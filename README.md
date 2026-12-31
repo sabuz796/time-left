@@ -190,7 +190,7 @@ Click the label, click **Quit**, then drag **TimeLeft** from your Applications f
 
 This part is for people who want to change the code or build the app themselves. You don't need it to use the app.
 
-The app is SwiftUI, in `YearPassing/`: `YearPassingApp.swift` is the menu bar label and panel, `TimeCalculations.swift` is the calendar and timer math. Its one dependency is [Sparkle](https://sparkle-project.org), for updates. Each script in `scripts/` says at the top what it does.
+The app is SwiftUI, in `TimeLeft/`: `TimeLeftApp.swift` is the menu bar label and panel, `TimeCalculations.swift` is the calendar and timer math. Its one dependency is [Sparkle](https://sparkle-project.org), for updates. Each script in `scripts/` says at the top what it does.
 
 ### Everyday commands
 
@@ -216,7 +216,7 @@ git config core.hooksPath .githooks
 
 ### Releasing a new version
 
-1. In `YearPassing/Info.plist`, raise **both** `CFBundleShortVersionString` (for example `1.4.0`) **and** `CFBundleVersion` (the build number, for example `5`). The release fails on purpose if the tag doesn't match the version, or if the build number didn't go up.
+1. In `TimeLeft/Info.plist`, raise **both** `CFBundleShortVersionString` (for example `1.4.0`) **and** `CFBundleVersion` (the build number, for example `5`). The release fails on purpose if the tag doesn't match the version, or if the build number didn't go up.
 2. Tag and push. GitHub Actions then builds the DMG and publishes the release for you:
 
    ```bash

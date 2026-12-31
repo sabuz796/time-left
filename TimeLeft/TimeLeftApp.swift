@@ -98,7 +98,7 @@ private final class UpdateReminder: NSObject, ObservableObject, SPUUpdaterDelega
 }
 
 @main
-struct YearPassingApp: App {
+struct TimeLeftApp: App {
     @State private var progress = calculateProgress()
     @AppStorage("selectedScope") private var selectedScopeRaw = Scope.year.rawValue
     @AppStorage("timerDurationMinutes") private var timerDurationMinutes = 5

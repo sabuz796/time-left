@@ -11,7 +11,7 @@ SDK="$(xcrun --sdk macosx --show-sdk-path)"
 swiftc \
   -sdk "$SDK" \
   -parse-as-library \
-  "$ROOT/YearPassing/TimeCalculations.swift" \
+  "$ROOT/TimeLeft/TimeCalculations.swift" \
   "$ROOT/tests/TimeCalculationsTests.swift" \
   -o "$TMP/TimeLeftTests"
 
