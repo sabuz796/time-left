@@ -10,24 +10,13 @@ struct SettingsView: View {
     let updater: SPUUpdater
     let checkForUpdates: () -> Void
 
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var launchAtLogin = false
     /// Why Launch at Login didn't turn on, or nil.
     @State private var loginProblem: String?
-    /// Sparkle keeps its own settings in UserDefaults; these mirror them so
-    /// the checkbox and picker redraw when changed. Defaults live in Info.plist.
-    @State private var autoUpdate: Bool
-    @State private var updateCheckDays: Int
-
-    init(isOpen: Binding<Bool>, now: Date, updater: SPUUpdater, checkForUpdates: @escaping () -> Void) {
-        _isOpen = isOpen
-        self.now = now
-        self.updater = updater
-        self.checkForUpdates = checkForUpdates
-        // The checkbox follows "checks" only: that's the setting that makes
-        // network calls, so "off" really means no network.
-        _autoUpdate = State(initialValue: updater.automaticallyChecksForUpdates)
-        _updateCheckDays = State(initialValue: Self.checkDays(updater))
-    }
+    /// Copies of Sparkle's own settings, so the controls redraw. sync() fills
+    /// them in; the defaults live in Info.plist.
+    @State private var autoUpdate = false
+    @State private var updateCheckDays = 7
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -66,7 +55,12 @@ struct SettingsView: View {
 
             Toggle("Auto-update", isOn: Binding(
                 get: { autoUpdate },
-                set: { setAutoUpdate($0) }
+                set: {
+                    // Off = no checks at all, so the app makes no network calls.
+                    updater.automaticallyChecksForUpdates = $0
+                    updater.automaticallyDownloadsUpdates = $0
+                    autoUpdate = $0
+                }
             ))
             .toggleStyle(.checkbox)
 
@@ -76,7 +70,10 @@ struct SettingsView: View {
                 Spacer(minLength: Pad.row)
                 Picker("Check for updates", selection: Binding(
                     get: { updateCheckDays },
-                    set: { setUpdateCheckDays($0) }
+                    set: {
+                        updater.updateCheckInterval = Double($0) * 86_400
+                        updateCheckDays = $0
+                    }
                 )) {
                     Text("Daily").tag(1)
                     Text("Weekly").tag(7)
@@ -140,29 +137,13 @@ struct SettingsView: View {
         return date.formatted(.relative(presentation: .named))
     }
 
-    private static func checkDays(_ updater: SPUUpdater) -> Int {
-        max(1, Int((updater.updateCheckInterval / 86_400).rounded()))
-    }
-
     /// Sparkle's own update window and System Settings can change these behind
     /// our back, so re-read them each time settings open.
     private func sync() {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         loginProblem = nil
         autoUpdate = updater.automaticallyChecksForUpdates
-        updateCheckDays = Self.checkDays(updater)
-    }
-
-    /// Off = no checks at all, so the app makes no network calls.
-    private func setAutoUpdate(_ enabled: Bool) {
-        updater.automaticallyChecksForUpdates = enabled
-        updater.automaticallyDownloadsUpdates = enabled
-        autoUpdate = enabled
-    }
-
-    private func setUpdateCheckDays(_ days: Int) {
-        updater.updateCheckInterval = Double(days) * 86_400
-        updateCheckDays = days
+        updateCheckDays = max(1, Int((updater.updateCheckInterval / 86_400).rounded()))
     }
 
     private func toggleLaunchAtLogin(_ enabled: Bool) {
