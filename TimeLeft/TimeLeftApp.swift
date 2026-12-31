@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import Sparkle
 import UserNotifications
@@ -40,7 +39,7 @@ private final class UpdateReminder: NSObject, ObservableObject, SPUUpdaterDelega
 
 @main
 struct TimeLeftApp: App {
-    @AppStorage("selectedScope") private var selectedScopeRaw = Scope.year.rawValue
+    @AppStorage("selectedScope") private var selectedScope = Scope.year
     @AppStorage("timerDurationMinutes") private var timerDurationMinutes = 5
     @AppStorage("timerStartedMinutes") private var timerStartedMinutes = 0
     @AppStorage("timerEndDate") private var timerEndDateRaw = 0.0      // 0 = no timer
@@ -125,13 +124,9 @@ struct TimeLeftApp: App {
         if countdown.isExpired && !countdown.isFlashing { resetTimer() }
     }
 
-    private var selectedScope: Scope {
-        Scope(rawValue: selectedScopeRaw) ?? .year
-    }
-
     private func select(_ scope: Scope) {
         withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
-            selectedScopeRaw = scope.rawValue
+            selectedScope = scope
         }
         if scope == .timer { Task { await refreshNotificationPermission() } }
     }
@@ -176,7 +171,6 @@ struct TimeLeftApp: App {
                             .greyCapsule()
                             .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(CapsulePress())
 
                     Button {
                         NSApplication.shared.terminate(nil)
@@ -187,7 +181,6 @@ struct TimeLeftApp: App {
                             .foregroundStyle(.secondary)
                     }
                     .keyboardShortcut("q")
-                    .buttonStyle(CapsulePress())
 
                     Button {
                         showSettings.toggle()
@@ -197,10 +190,10 @@ struct TimeLeftApp: App {
                             .greyCapsule(showSettings ? 0.16 : 0.07)
                             .foregroundStyle(showSettings ? Color.primary : Color.secondary)
                     }
-                    .buttonStyle(CapsulePress())
                     .accessibilityLabel("Settings")
                     .help("Settings")
                 }
+                .buttonStyle(CapsulePress())
             }
             // Reopening the panel always lands on the main view.
             .onDisappear { showSettings = false }
@@ -221,7 +214,6 @@ struct TimeLeftApp: App {
                 } else if countdown.isFlashing {
                     let blink = Int(now.timeIntervalSince1970 * 2) % 2 == 0
                     Text(blink ? "Done ✅" : "Time's up")
-                        .monospacedDigit()
                 } else if selectedScope == .timer {
                     Text("timer")
                 } else {
@@ -267,7 +259,6 @@ struct TimeLeftApp: App {
             // macOS moves it away from the menu bar.
             ZStack {
                 scopeRows
-                    .frame(maxWidth: .infinity)
                     .opacity(selectedScope == .timer ? 0 : 1)
                     // Hidden block must not eat clicks (its rows are buttons)
                     .allowsHitTesting(selectedScope != .timer)
@@ -279,6 +270,7 @@ struct TimeLeftApp: App {
             .animation(.easeInOut(duration: 0.35), value: selectedScope)
             Spacer(minLength: 0)
         }
+        .buttonStyle(CapsulePress())
     }
 
     private func ringHero(scope: Scope) -> some View {
@@ -363,7 +355,6 @@ struct TimeLeftApp: App {
                             .contentShape(Capsule())
                     }
                     .frame(maxWidth: .infinity)
-                    .buttonStyle(CapsulePress())
                     .disabled(countdown.isRunning)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -382,7 +373,6 @@ struct TimeLeftApp: App {
                     )
                     .foregroundStyle(Color.black)
             }
-            .buttonStyle(CapsulePress())
             if !notificationsAllowed || countdown.isRunning {
                 // Keep both short: longer text truncates at panel width.
                 Text(notificationsAllowed
@@ -415,7 +405,6 @@ struct TimeLeftApp: App {
                         )
                         .contentShape(Capsule())
                 }
-                .buttonStyle(CapsulePress())
                 .accessibilityAddTraits(selectedScope == scope ? .isSelected : [])
             }
         }
@@ -428,41 +417,35 @@ struct TimeLeftApp: App {
         VStack(spacing: 6) {
             // Timer has no percentage to report, so it gets no row.
             ForEach(Scope.allCases.filter { $0 != .timer }, id: \.self) { scope in
-                scopeRow(scope)
+                let pct = progress(of: scope, now: now)
+                let isActive = selectedScope == scope
+                Button {
+                    select(scope)
+                } label: {
+                    HStack(spacing: Pad.row + 2) {
+                        Text(scope.name)
+                            .font(.callout.weight(isActive ? .semibold : .regular))
+                            .foregroundStyle(isActive ? Color.primary : Color.secondary)
+                            .frame(width: 48, alignment: .leading)
+                        ProgressView(value: pct)
+                            .tint(scope.color)
+                        Text("\(Int(pct * 100))%")
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(isActive ? Color.primary : Color.secondary)
+                            .frame(width: 56, alignment: .trailing)
+                    }
+                    .padding(.horizontal, Pad.row + 2)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.primary.opacity(isActive ? 0.08 : 0))
+                    )
+                    .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+                // Keeps a visible focus ring for Full Keyboard Access.
+                .focusable()
             }
         }
-    }
-
-    private func scopeRow(_ scope: Scope) -> some View {
-        let pct = progress(of: scope, now: now)
-        let isActive = selectedScope == scope
-        return Button {
-            select(scope)
-        } label: {
-            HStack(spacing: Pad.row + 2) {
-                Text(scope.name)
-                    .font(.callout.weight(isActive ? .semibold : .regular))
-                    .foregroundStyle(isActive ? Color.primary : Color.secondary)
-                    .frame(width: 48, alignment: .leading)
-                ProgressView(value: pct)
-                    .tint(scope.color)
-                Text("\(Int(pct * 100))%")
-                    .font(.callout.monospacedDigit())
-                    .contentTransition(.numericText())
-                    .foregroundStyle(isActive ? Color.primary : Color.secondary)
-                    .frame(width: 56, alignment: .trailing)
-            }
-            .padding(.horizontal, Pad.row + 2)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.primary.opacity(isActive ? 0.08 : 0))
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(CapsulePress())
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        // Keeps a visible focus ring for Full Keyboard Access.
-        .focusable()
     }
 }
