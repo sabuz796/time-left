@@ -43,7 +43,7 @@ It's a quiet reminder that time is the one thing you can't get back.
 ## 📸 What it looks like
 
 <p align="center">
-  <img src="images/time-left-menubar.jpg" width="720" alt="Time Left menu bar panel showing the progress ring, scope rows and timer">
+  <img src="images/time-left-menubar.jpg" width="720" alt="Three views of the Time Left panel: the year, a running timer, and Settings">
 </p>
 <p align="center"><i>Pick Day, Week, Month, Year or Timer with the buttons along the top. The ring, the rows and the menu bar label always show the same thing. Each period has its own colour.</i></p>
 
@@ -103,27 +103,27 @@ Homebrew picks up every new release automatically.
 
 You may see one of these messages the first time you open it:
 
-- *"TimeLeft can't be opened because it is from an unidentified developer"*
+- *"Apple could not verify TimeLeft is free of malware"* or *"TimeLeft can't be opened because it is from an unidentified developer"*
 - *"TimeLeft is damaged and can't be opened"*
 
 **Your Mac is fine and the app isn't broken.** macOS shows this for apps that aren't registered with Apple's paid developer programme. To let it open:
+
+1. Try to open **TimeLeft** once, then close the message.
+2. Open **System Settings** and click **Privacy & Security**.
+3. Scroll down to **Security**. Next to the line about TimeLeft, click **Open Anyway**, then confirm.
+
+You only do this once. No **Open Anyway** button, or the message says "damaged"? Use Terminal instead:
 
 1. Open the **Terminal** app. (Press `⌘ Command` + `Space`, type `Terminal`, then press `Return`.)
 2. Copy this line, paste it into Terminal, and press `Return`:
 
    ```bash
-   xattr -d com.apple.quarantine /Applications/TimeLeft.app
+   xattr -cr /Applications/TimeLeft.app
    ```
 
 3. Open **TimeLeft** from your Applications folder again. It should start now.
 
-Still blocked? Run this line instead. It clears all of these "downloaded from the internet" markers from the app:
-
-```bash
-xattr -cr /Applications/TimeLeft.app
-```
-
-These commands only remove the "downloaded from the internet" marker that macOS adds to the app (this check is called Gatekeeper). They don't change anything else on your Mac.
+That command only removes the "downloaded from the internet" marker that macOS adds to the app (this check is called Gatekeeper). It doesn't change anything else on your Mac.
 
 ## 🧭 How to use it
 
@@ -137,7 +137,7 @@ These commands only remove the "downloaded from the internet" marker that macOS 
 2. Pick a length: **5m, 10m, 15m, 30m or 1h**.
 3. Click **Start**.
 
-The menu bar now counts down, for example `9:41`, or `1:04:09` for an hour or more. You can close the panel and keep working. When time is up, you'll see a "Time's up" notification and hear a chime (if you allowed notifications the first time the app asked). It reaches you even if you quit the app, and if your Mac was asleep you'll see it when it wakes.
+The menu bar now counts down, for example `9:41`. You can close the panel and keep working. When time is up, you'll see a "Time's up" notification and hear a chime (if you allowed notifications the first time the app asked). It reaches you even if you quit the app, and if your Mac was asleep you'll see it when it wakes.
 
 To stop early, open the panel and click **Stop**.
 
@@ -162,7 +162,7 @@ At the bottom of the panel there are also two buttons: **Report Bug** opens a pa
 
 - Everything is worked out **on your own Mac**, using your Mac's clock and calendar settings.
 - There are **no analytics**, no accounts and no tracking.
-- The **only** time the app uses the internet is the update check. It downloads one small file (`appcast.xml`) from this project's newest GitHub release to see if a new version exists. It sends no personal data. GitHub sees an ordinary download request, as it would for any web page.
+- The **only** time the app uses the internet is for updates. It downloads one small file (`appcast.xml`) from this project's newest GitHub release to see if a new version exists. If there is one and **Auto-update** is on, it downloads that too (about 2 MB). It sends no personal data. GitHub sees ordinary download requests, as it would for any web page.
 - Don't want any internet use at all? Open **Settings** and untick **Auto-update**.
 
 Updates are handled by [Sparkle](https://sparkle-project.org), a widely used update tool for Mac apps. Every update is digitally signed with this project's own key, and the app refuses any update without that signature.
@@ -206,6 +206,9 @@ open -n build/.apps/TimeLeft.app
 
 # rebuild the DMG (dist/TimeLeft.dmg)
 ./scripts/build-dmg.sh
+
+# check the release script (needs one build first)
+./tests/make_appcast_test.sh
 ```
 
 To have every push checked for private information first, run this once per clone:
@@ -216,7 +219,7 @@ git config core.hooksPath .githooks
 
 ### Releasing a new version
 
-1. In `TimeLeft/Info.plist`, raise **both** `CFBundleShortVersionString` (for example `1.4.0`) **and** `CFBundleVersion` (the build number, for example `5`). The release fails on purpose if the tag doesn't match the version, or if the build number didn't go up.
+1. In `TimeLeft/Info.plist`, raise **both** `CFBundleShortVersionString` (for example `1.4.0`) **and** `CFBundleVersion` (the build number, for example `5`). The release fails on purpose if the tag doesn't match the version, the build number didn't go up, or the signing key isn't the one the app trusts.
 2. Tag and push. GitHub Actions then builds the DMG and publishes the release for you:
 
    ```bash
@@ -224,7 +227,7 @@ git config core.hooksPath .githooks
    git push origin v1.4.0
    ```
 
-To release by hand instead: run `./scripts/build-dmg.sh && ./scripts/make-appcast.sh`, then on GitHub go to **Releases › New release** and attach both `dist/TimeLeft.dmg` **and** `dist/appcast.xml`.
+To release by hand instead: run `./scripts/test.sh && ./scripts/build-dmg.sh && ./scripts/make-appcast.sh` (the last one makes the same checks), then on GitHub go to **Releases › New release** and attach both `dist/TimeLeft.dmg` **and** `dist/appcast.xml`.
 
 **One-time setup for automatic releases:** the key that signs updates lives in your login Keychain (account `time-left`). Copy it into the GitHub secret that the release workflow reads:
 
