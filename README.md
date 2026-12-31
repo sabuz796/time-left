@@ -43,7 +43,7 @@ It's a quiet reminder that time is the one thing you can't get back.
 ## 📸 What it looks like
 
 <p align="center">
-  <img src="images/time-left-menubar.png" width="720" alt="Time Left menu bar panel showing the progress ring, scope rows and timer">
+  <img src="images/time-left-menubar.jpg" width="720" alt="Time Left menu bar panel showing the progress ring, scope rows and timer">
 </p>
 <p align="center"><i>Pick Day, Week, Month, Year or Timer with the buttons along the top. The ring, the rows and the menu bar label always show the same thing. Each period has its own colour.</i></p>
 
@@ -190,14 +190,7 @@ Click the label, click **Quit**, then drag **TimeLeft** from your Applications f
 
 This part is for people who want to change the code or build the app themselves. You don't need it to use the app.
 
-### How it's built
-
-* **SwiftUI only.** `MenuBarExtra` + `ProgressView` + `Calendar`. No JavaScript or Python. There is one dependency, [Sparkle](https://sparkle-project.org), which `build.sh` downloads at a fixed version and checks against a known checksum.
-* **Selectable scope.** The Day/Week/Month/Year/Timer pills pick the scope; the rows show every calendar scope at once, each with its own colour (blue/purple/green/coral). The choice is saved with `@AppStorage`, and the menu bar label follows it.
-* **Countdown timer.** Presets of 5/10/15/30/60 min. The menu bar shows `m:ss` (or `h:mm:ss` for 1h+) only while a timer runs. The end time is saved, so the countdown survives quit and relaunch.
-* **Launch at Login.** A checkbox in Settings, backed by `SMAppService`.
-* **Auto-update.** Sparkle 2 with EdDSA-signed updates; check every day, week or month from Settings.
-* **Week follows your locale.** The week starts on `Calendar.current.firstWeekday`, not a hardcoded Sunday.
+The app is SwiftUI, in `YearPassing/`: `YearPassingApp.swift` is the menu bar label and panel, `TimeCalculations.swift` is the calendar and timer math. Its one dependency is [Sparkle](https://sparkle-project.org), for updates. Each script in `scripts/` says at the top what it does.
 
 ### Everyday commands
 
@@ -207,11 +200,9 @@ You need Xcode (or its command line tools) installed. Run these from the project
 # run the self-checks: calendar/timer math and the private-info scanner
 ./scripts/test.sh
 
-# build + run instantly without installing (your edit-and-test loop)
-./scripts/dev.sh
-
-# build the app bundle (build/.apps/TimeLeft.app, hidden so Launchpad shows only /Applications)
+# build the app, then run it without installing (test Launch at Login on an installed copy instead)
 ./scripts/build.sh
+open -n build/.apps/TimeLeft.app
 
 # rebuild the DMG (dist/TimeLeft.dmg)
 ./scripts/build-dmg.sh
@@ -239,24 +230,6 @@ To release by hand instead: run `./scripts/build-dmg.sh && ./scripts/make-appcas
 
 ```bash
 d=$(mktemp -d); build/sparkle-2.11.0/bin/generate_keys --account time-left -x "$d/k" && gh secret set SPARKLE_ED_PRIVATE_KEY < "$d/k"; rm -rf "$d"
-```
-
-### Project layout
-
-```
-scripts/build.sh            // swiftc → build/.apps/TimeLeft.app (universal, re-signed)
-scripts/test.sh             // run both self-checks in tests/
-scripts/check_private_info.sh // stops secrets and private info from being pushed
-scripts/dev.sh              // build + run without installing
-scripts/build-dmg.sh        // hdiutil → dist/TimeLeft.dmg
-scripts/make-appcast.sh     // signs the DMG, writes dist/appcast.xml (Sparkle feed)
-scripts/gen_icon.swift      // app icon generator (run by build.sh)
-YearPassing/YearPassingApp.swift   // MenuBarExtra: ring, scope rows, countdown timer, settings view
-YearPassing/TimeCalculations.swift // pure Calendar math + Scope enum + TimerLogic
-YearPassing/Info.plist             // LSUIElement, AppIcon, Sparkle feed + public key
-YearPassing/github-mark.pdf        // GitHub logo for the Settings link (Octicons, MIT)
-tests/TimeCalculationsTests.swift  // checks over the calendar + timer math
-tests/check_private_info_test.sh   // checks that the scanner catches made-up secrets
 ```
 
 ## 📄 Licence
