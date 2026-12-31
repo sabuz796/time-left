@@ -93,45 +93,32 @@ struct Tests {
         check("year progress: Jan 1 noon is half a day in",
               abs(calculateProgress(now: jan1Noon, calendar: cal).year - 0.5 / 365.0) < 1e-9, true)
 
-        // The ring must use the duration the timer started with.
         let now = date(2026, 10, 11, 12)
-        let end30 = now.addingTimeInterval(30 * 60).timeIntervalSince1970
-        check("elapsed: 15m into a 30m timer",
-              TimerLogic.elapsedFraction(endRaw: end30, durationMinutes: 30,
-                                         now: now.addingTimeInterval(15 * 60)), 0.5)
-        check("elapsed: past the end clamps to 1",
-              TimerLogic.elapsedFraction(endRaw: end30, durationMinutes: 30,
-                                         now: now.addingTimeInterval(60 * 60)), 1.0)
-        check("elapsed: before the start clamps to 0",
-              TimerLogic.elapsedFraction(endRaw: end30, durationMinutes: 30,
-                                         now: now.addingTimeInterval(-60)), 0.0)
-        check("elapsed: zero duration is safe",
-              TimerLogic.elapsedFraction(endRaw: end30, durationMinutes: 0, now: now), 0.0)
-        check("elapsed: no timer is safe",
-              TimerLogic.elapsedFraction(endRaw: 0, durationMinutes: 5, now: now), 0.0)
-        // Demonstrates the bug #2 was about: the divisor has to match.
-        // Bug #2 was that the divisor came from the selected preset rather than
-        // the one the timer started with. A too-small divisor drives elapsed
-        // negative, so a half-done 30m timer renders as an empty ring.
-        check("wrong divisor empties the ring",
-              TimerLogic.elapsedFraction(endRaw: end30, durationMinutes: 5,
-                                         now: now.addingTimeInterval(15 * 60)), 0.0)
+        /// A 30-minute timer started at `now`, seen `after` seconds later.
+        func timer(after: Double, minutes: Int = 30) -> Countdown {
+            Countdown(end: now.timeIntervalSince1970 + 1800, minutes: minutes, now: now.addingTimeInterval(after))
+        }
+        let none = Countdown(end: 0, minutes: 5, now: now)
+        check("elapsed: 15m into a 30m timer", timer(after: 900).elapsedFraction, 0.5)
+        check("elapsed: past the end clamps to 1", timer(after: 3600).elapsedFraction, 1.0)
+        check("elapsed: before the start clamps to 0", timer(after: -60).elapsedFraction, 0.0)
+        check("elapsed: zero duration is safe", timer(after: 0, minutes: 0).elapsedFraction, 0.0)
+        check("elapsed: no timer is safe", none.elapsedFraction, 0.0)
+        // Why the app keeps the length the timer started with, not the selected one.
+        check("wrong length empties the ring", timer(after: 900, minutes: 5).elapsedFraction, 0.0)
 
-        check("countdown: under an hour", TimerLogic.countdownText(541), "9:01")
-        check("countdown: over an hour", TimerLogic.countdownText(3849), "1:04:09")
-        check("countdown: zero", TimerLogic.countdownText(0), "0:00")
-        check("isRunning: before the end", TimerLogic.isRunning(endRaw: end30, now: now), true)
-        check("isRunning: after the end",
-              TimerLogic.isRunning(endRaw: end30, now: now.addingTimeInterval(31 * 60)), false)
-        check("isExpired: after the end",
-              TimerLogic.isExpired(endRaw: end30, now: now.addingTimeInterval(31 * 60)), true)
-        check("isExpired: no timer", TimerLogic.isExpired(endRaw: 0, now: now), false)
-        check("flash: active right after the end",
-              TimerLogic.flashActive(endRaw: end30, now: now.addingTimeInterval(30 * 60 + 5)), true)
-        check("flash: inactive after the window",
-              TimerLogic.flashActive(endRaw: end30, now: now.addingTimeInterval(30 * 60 + 11)), false)
-        check("flash: inactive while running", TimerLogic.flashActive(endRaw: end30, now: now), false)
-        check("sinceExpiry: no timer", TimerLogic.sinceExpiry(endRaw: 0, now: now), 0.0)
+        check("countdown: under an hour", timer(after: 1800 - 541).text, "9:01")
+        check("countdown: over an hour", timer(after: 1800 - 3849).text, "1:04:09")
+        check("countdown: past the end", timer(after: 1860).text, "0:00")
+        check("countdown: no timer", none.text, "0:00")
+        check("isRunning: before the end", timer(after: 0).isRunning, true)
+        check("isRunning: after the end", timer(after: 1860).isRunning, false)
+        check("isRunning: no timer", none.isRunning, false)
+        check("isExpired: after the end", timer(after: 1860).isExpired, true)
+        check("isExpired: no timer", none.isExpired, false)
+        check("flash: active right after the end", timer(after: 1805).isFlashing, true)
+        check("flash: inactive after the window", timer(after: 1811).isFlashing, false)
+        check("flash: inactive while running", timer(after: 0).isFlashing, false)
 
         if failures == 0 {
             print("All checks passed.")

@@ -5,9 +5,7 @@ import Sparkle
 import UserNotifications
 
 extension Scope {
-    /// Ring and bar colors. One hex per scope per appearance: the light-mode set
-    /// is at least 3:1 on white, the dark set is lifted so the bars don't sink
-    /// into a dark panel. No derived/interpolated values: these are the palette.
+    /// The palette. Light-mode colours are at least 3:1 on white.
     var color: Color {
         switch self {
         case .day: adaptive(light: 0x5296D3, dark: 0x7BB8E8)
@@ -18,8 +16,7 @@ extension Scope {
         }
     }
 
-    /// An NSColor that re-resolves against the current appearance, so the
-    /// ring re-tints on the fly when the user switches system theme.
+    /// Follows the system theme, even when it changes while the app runs.
     private func adaptive(light: Int, dark: Int) -> Color {
         func rgb(_ hex: Int) -> NSColor {
             NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
@@ -35,9 +32,18 @@ extension Scope {
     }
 }
 
-/// Press, hover and disabled states for the panel's custom capsule buttons.
-/// `.plain` drops them entirely; the system styles bring a bezel that
-/// double-stacks on our capsule fills. No focus ring (see .focusable()).
+private extension View {
+    /// The grey capsule shared by the footer buttons and "Check for updates now".
+    func greyCapsule(_ strength: Double = 0.07) -> some View {
+        font(.callout)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(Color.primary.opacity(strength)))
+            .contentShape(Capsule())
+    }
+}
+
+/// Press, hover and disabled states: `.plain` has none, and the system styles
+/// draw their own bezel over our capsules.
 private struct CapsulePress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Face(configuration: configuration)
@@ -160,51 +166,26 @@ struct YearPassingApp: App {
         updateCheckDays = days
     }
 
-    // MARK: - Panel rhythm (one scale: 4 / 8 / 12 / 16 / 20)
     private enum Pad {
         static let outer: CGFloat = 20
         static let gap: CGFloat = 16
         static let row: CGFloat = 8
-        static let pill: CGFloat = 7
     }
 
-    // MARK: - Timer state (persisted: survives quit/relaunch, wall-clock based)
-    // Math lives in TimerLogic (TimeCalculations.swift); these are thin delegates.
-
-    private var timerRunning: Bool {
-        TimerLogic.isRunning(endRaw: timerEndDateRaw, now: now)
+    private var countdown: Countdown {
+        Countdown(end: timerEndDateRaw, minutes: startedMinutes, now: now)
     }
 
-    private var timerExpired: Bool {
-        TimerLogic.isExpired(endRaw: timerEndDateRaw, now: now)
-    }
-
-    private var flashActive: Bool {
-        TimerLogic.flashActive(endRaw: timerEndDateRaw, now: now)
-    }
-
-    private var timerRemaining: TimeInterval {
-        TimerLogic.remaining(endRaw: timerEndDateRaw, now: now)
+    /// The length the timer started with, not the selected preset: the wrong one
+    /// would move the ring and be named in the notification.
+    private var startedMinutes: Int {
+        timerStartedMinutes > 0 ? timerStartedMinutes : timerDurationMinutes
     }
 
     private var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
-    private var timerElapsedFraction: Double {
-        TimerLogic.elapsedFraction(endRaw: timerEndDateRaw, durationMinutes: startedMinutes, now: now)
-    }
-
-    /// The duration this timer was started with, not the currently selected
-    /// preset — the chips are disabled mid-timer but the plist survives a
-    /// relaunch, and a changed divisor would silently move the ring or name
-    /// the wrong duration in the notification.
-    private var startedMinutes: Int {
-        timerStartedMinutes > 0 ? timerStartedMinutes : timerDurationMinutes
-    }
-
-    /// Clears the timer. Leaves the panel on the Timer tab so the next run is
-    /// one tap away — the label reports "no timer" rather than a bogus "T: 0%".
     private func resetTimer() {
         timerEndDateRaw = 0
         timerStartedMinutes = 0
@@ -224,7 +205,7 @@ struct YearPassingApp: App {
     /// Handed to macOS up front, so it arrives even if the app is closed or the
     /// Mac sleeps past the end. The fixed identifier replaces any earlier one.
     private func scheduleTimerNotification() {
-        let remaining = TimerLogic.remaining(endRaw: timerEndDateRaw, now: Date())
+        let remaining = timerEndDateRaw - Date().timeIntervalSince1970
         guard remaining > 0 else { return } // a zero interval crashes the trigger
         let content = UNMutableNotificationContent()
         content.title = "⏰ Time's up"
@@ -244,8 +225,8 @@ struct YearPassingApp: App {
     private func tick() {
         now = Date()
         progress = calculateProgress(now: now)
-        if flashActive && !reduceMotion { bounceUp.toggle() }
-        if timerExpired && !flashActive { resetTimer() }
+        if countdown.isFlashing && !reduceMotion { bounceUp.toggle() }
+        if countdown.isExpired && !countdown.isFlashing { resetTimer() }
     }
 
     private func toggleLaunchAtLogin(_ enabled: Bool) {
@@ -281,9 +262,7 @@ struct YearPassingApp: App {
     var body: some Scene {
         MenuBarExtra {
             VStack(spacing: Pad.gap) {
-                // Same swap trick as the Timer tab: both views stay alive and
-                // trade opacity, so the panel height never changes and the
-                // window never detaches from the menu bar.
+                // Swapped by opacity to keep the height: see mainContent.
                 ZStack {
                     mainContent
                         .opacity(showSettings ? 0 : 1)
@@ -295,8 +274,7 @@ struct YearPassingApp: App {
                 }
                 .animation(.easeInOut(duration: 0.25), value: showSettings)
                 Divider()
-                // A waiting update takes the quote's line, so the panel height
-                // stays the same.
+                // One line either way, so the panel height stays the same.
                 if updateReminder.waiting {
                     Button {
                         if let install = updateReminder.installNow { install() } else { checkForUpdates() }
@@ -316,12 +294,9 @@ struct YearPassingApp: App {
                 HStack(spacing: Pad.row + 2) {
                     Link(destination: URL(string: "https://github.com/sabuz796/time-left/issues")!) {
                         Label("Report Bug", systemImage: "exclamationmark.bubble")
-                            .font(.callout)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, Pad.pill)
-                            .background(Capsule().fill(Color.primary.opacity(0.07)))
+                            .greyCapsule()
                             .foregroundStyle(.secondary)
-                            .contentShape(Capsule())
                     }
                     .buttonStyle(CapsulePress())
 
@@ -329,14 +304,11 @@ struct YearPassingApp: App {
                         NSApplication.shared.terminate(nil)
                     } label: {
                         Text("Quit")
+                            .frame(maxWidth: .infinity)
+                            .greyCapsule()
+                            .foregroundStyle(.secondary)
                     }
                     .keyboardShortcut("q")
-                    .font(.callout)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Pad.pill)
-                    .background(Capsule().fill(Color.primary.opacity(0.07)))
-                    .foregroundStyle(.secondary)
-                    .contentShape(Capsule())
                     .buttonStyle(CapsulePress())
 
                     Button {
@@ -344,12 +316,9 @@ struct YearPassingApp: App {
                         showSettings.toggle()
                     } label: {
                         Image(systemName: "gearshape")
-                            .font(.callout)
                             .padding(.horizontal, Pad.row + 2)
-                            .padding(.vertical, Pad.pill)
-                            .background(Capsule().fill(Color.primary.opacity(showSettings ? 0.16 : 0.07)))
+                            .greyCapsule(showSettings ? 0.16 : 0.07)
                             .foregroundStyle(showSettings ? Color.primary : Color.secondary)
-                            .contentShape(Capsule())
                     }
                     .buttonStyle(CapsulePress())
                     .accessibilityLabel("Settings")
@@ -361,32 +330,22 @@ struct YearPassingApp: App {
             .padding(.horizontal, Pad.outer)
             .padding(.vertical, Pad.gap)
             .frame(minWidth: 260, idealWidth: 280)
-            // The default MenuBarExtra window material is near-transparent,
-            // so text sat directly over whatever was behind the panel. A
-            // solid adaptive window background keeps it legible.
+            // The default panel is almost see-through, which hurts legibility.
             .background(Color(nsColor: .windowBackgroundColor))
         } label: {
-            // The clock lives on the label, not the panel: MenuBarExtra
-            // instantiates its content lazily, so a timer attached there only
-            // ticks while the panel is open — freezing the menu bar countdown
-            // and never asking for notification permission.
+            // The clock lives here, not on the panel, which only exists while
+            // it's open.
             HStack(spacing: 3) {
-                // Stopwatch = timer context, hourglass = a period passing. The
-                // Timer tab keeps the stopwatch even when idle, so the panel
-                // and the bar agree on which scope is open.
-                Image(systemName: (timerRunning || flashActive || selectedScope == .timer) ? "stopwatch" : "hourglass")
+                Image(systemName: (countdown.isRunning || countdown.isFlashing || selectedScope == .timer) ? "stopwatch" : "hourglass")
                     .accessibilityHidden(true)
-                if timerRunning {
-                    Text(TimerLogic.countdownText(timerRemaining))
+                if countdown.isRunning {
+                    Text(countdown.text)
                         .monospacedDigit()
-                } else if flashActive {
+                } else if countdown.isFlashing {
                     let blink = Int(now.timeIntervalSince1970 * 2) % 2 == 0
                     Text(blink ? "Done ✅" : "Time's up")
                         .monospacedDigit()
                 } else if selectedScope == .timer {
-                    // No timer, Timer tab open: say so. progress.value(for:
-                    // .timer) is 0 by design, so a percentage here would be
-                    // a wrong number in an app showing a right one.
                     Text("timer")
                 } else {
                     let pct = Int(progress.value(for: selectedScope) * 100)
@@ -425,15 +384,10 @@ struct YearPassingApp: App {
         VStack(spacing: Pad.gap) {
             scopePills
             ringHero(scope: selectedScope)
-            // Small air above the swap region: the ring's stroke bleeds
-            // into this seam, so it can't be zero — but it doesn't need 24pt.
             Color.clear
                 .frame(height: 8)
-            // Both blocks stay ALIVE and swap by opacity. If/else made the
-            // panel resize on every tab switch, and the MenuBarExtra
-            // window re-anchors on resize — dropping ~50px below the menu
-            // bar on the Timer tab. Constant height = window never resizes
-            // = never detaches.
+            // Swapped by opacity, not if/else: if the panel changes height,
+            // macOS moves it away from the menu bar.
             ZStack {
                 scopeRows
                     .frame(maxWidth: .infinity)
@@ -441,11 +395,6 @@ struct YearPassingApp: App {
                     // Hidden block must not eat clicks (its rows are buttons)
                     .allowsHitTesting(selectedScope != .timer)
                 timerControls
-                    // Top-align: the region is as tall as the 4 rows, so
-                    // centering left a void above AND below the timer
-                    // block. Top-anchored, the leftover space joins the
-                    // pre-divider spacer below — same footer position on
-                    // every tab, so window height stays constant.
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .opacity(selectedScope == .timer ? 1 : 0)
                     .allowsHitTesting(selectedScope == .timer)
@@ -533,11 +482,8 @@ struct YearPassingApp: App {
 
             Button(action: checkForUpdates) {
                 Label("Check for updates now", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.callout)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, Pad.pill)
-                    .background(Capsule().fill(Color.primary.opacity(0.07)))
-                    .contentShape(Capsule())
+                    .greyCapsule()
             }
             .buttonStyle(CapsulePress())
 
@@ -570,30 +516,28 @@ struct YearPassingApp: App {
 
     private func ringHero(scope: Scope) -> some View {
         let isTimer = scope == .timer
-        let pct = isTimer ? timerElapsedFraction : progress.value(for: scope)
+        let pct = isTimer ? countdown.elapsedFraction : progress.value(for: scope)
         return ZStack {
             Circle()
                 .stroke(Color.primary.opacity(0.10), lineWidth: 10)
             Circle()
-                // No timer = empty track. pct is 0 when idle, so `1 - pct`
-                // trimmed to 1.0 and drew a full ring around "no timer" —
-                // reading as 100% complete with nothing running.
+                // No timer = empty track; `1 - pct` alone would draw it full.
                 .trim(from: 0, to: isTimer
-                    ? (timerRunning || flashActive ? 1 - pct : 0)
+                    ? (countdown.isRunning || countdown.isFlashing ? 1 - pct : 0)
                     : pct)
                 .stroke(scope.color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: scope)
             VStack(spacing: 2) {
                 if isTimer {
-                    if timerRunning {
-                        Text(TimerLogic.countdownText(timerRemaining))
+                    if countdown.isRunning {
+                        Text(countdown.text)
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .monospacedDigit()
                         Text("left")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                    } else if timerExpired {
+                    } else if countdown.isExpired {
                         Text("Done ✅")
                             .font(.system(size: 20, weight: .bold, design: .rounded))
                             .offset(y: bounceUp ? -3 : 3)
@@ -628,9 +572,7 @@ struct YearPassingApp: App {
     }
 
     private var timerControls: some View {
-        // The swap region is as tall as the 4 scope rows, so this block
-        // has spare height to absorb. Equal spacers top/middle/bottom
-        // spread it — one big void anywhere reads as a layout bug.
+        // As tall as the scope rows, so the spacers spread the spare height.
         VStack(spacing: 0) {
             Spacer(minLength: 0)
             HStack(spacing: Pad.row) {
@@ -642,13 +584,9 @@ struct YearPassingApp: App {
                         Text(minutes >= 60 ? "1h" : "\(minutes)m")
                             .font(.callout.weight(selected ? .semibold : .regular))
                             .monospacedDigit()
-                            // Unselected uses .primary: .secondary is too
-                            // faint on the amber tint.
-                            // Selected is solid amber + black, matching Start.
+                            // .secondary is too faint on the amber tint.
                             .foregroundStyle(selected ? Color.black : Color.primary)
-                            .padding(.horizontal, Pad.pill)
-                            // Taller than design pill: absorbs the spare
-                            // region height as tap target, not empty gap.
+                            .padding(.horizontal, 7)
                             .padding(.vertical, 11)
                             .background(
                                 Capsule().fill(selected
@@ -657,34 +595,28 @@ struct YearPassingApp: App {
                             )
                             .contentShape(Capsule())
                     }
-                    // Equal fifths so the presets read as one row.
                     .frame(maxWidth: .infinity)
                     .buttonStyle(CapsulePress())
-                    .disabled(timerRunning)
+                    .disabled(countdown.isRunning)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
             Spacer(minLength: Pad.row + 2)
             Button {
-                timerRunning ? resetTimer() : startTimer()
+                countdown.isRunning ? resetTimer() : startTimer()
             } label: {
-                Label(timerRunning ? "Stop" : "Start", systemImage: timerRunning ? "stop.fill" : "play.fill")
-                    // Bold, not semibold: the semibold strokes read slightly
-                    // soft against the saturated fill.
+                Label(countdown.isRunning ? "Stop" : "Start", systemImage: countdown.isRunning ? "stop.fill" : "play.fill")
                     .font(.callout.weight(.bold))
                     .frame(maxWidth: .infinity)
-                    // Tall primary action absorbs spare region height.
                     .padding(.vertical, 14)
                     .background(
-                        // One style for both states. The running state used a
-                        // 18% amber wash with amber text — faint twice over.
                         RoundedRectangle(cornerRadius: 8)
                             .fill(Scope.timer.color)
                     )
                     .foregroundStyle(Color.black)
             }
             .buttonStyle(CapsulePress())
-            if !notificationsAllowed || timerRunning {
+            if !notificationsAllowed || countdown.isRunning {
                 // Keep both short: longer text truncates at panel width.
                 Text(notificationsAllowed
                     ? "Countdown keeps running in the menu bar."
@@ -707,8 +639,7 @@ struct YearPassingApp: App {
                 } label: {
                     Text(scope.name)
                         .font(.callout.weight(selectedScope == scope ? .semibold : .regular))
-                        // Color.primary, not scope.color: the palette hexes
-                        // are pastel and wash out on their own tinted capsule.
+                        // scope.color would wash out on its own tint.
                         .foregroundStyle(selectedScope == scope ? Color.primary : Color.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 5)
@@ -717,8 +648,6 @@ struct YearPassingApp: App {
                         )
                         .contentShape(Capsule())
                 }
-                // CapsulePress, not .plain: the system styles bring a bezel
-                // that double-stacks on the capsule fills.
                 .buttonStyle(CapsulePress())
                 .accessibilityAddTraits(selectedScope == scope ? .isSelected : [])
             }
@@ -728,20 +657,15 @@ struct YearPassingApp: App {
     }
 
     private var scopeRows: some View {
-        // Compact spacing: the panel's height is set by this block (it's the
-        // taller tab), and the Timer tab has to borrow that height — every
-        // point shaved here is a point of slack the timer doesn't carry.
+        // Compact: this block sets the panel height for the Timer tab too.
         VStack(spacing: 6) {
-            // Timer is a pill, not a row — it has no percentage to report, so
-            // showing it here only ever rendered an empty track and a dash.
+            // Timer has no percentage to report, so it gets no row.
             ForEach(Scope.allCases.filter { $0 != .timer }, id: \.self) { scope in
                 scopeRow(scope)
             }
         }
     }
 
-    /// One row per calendar scope. Never renders Timer — it has no percentage
-    /// to report, so it lives in the pill row instead.
     private func scopeRow(_ scope: Scope) -> some View {
         let pct = progress.value(for: scope)
         let isActive = selectedScope == scope
@@ -759,12 +683,9 @@ struct YearPassingApp: App {
                     .font(.callout.monospacedDigit())
                     .contentTransition(.numericText())
                     .foregroundStyle(isActive ? Color.primary : Color.secondary)
-                    // Wide enough for the widest value at .callout.monospacedDigit().
                     .frame(width: 56, alignment: .trailing)
             }
             .padding(.horizontal, Pad.row + 2)
-            // Compact: 7→4. See scopeRows comment — this block sets the
-            // panel height that the Timer tab borrows.
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 8)

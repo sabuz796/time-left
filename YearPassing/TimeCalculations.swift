@@ -86,51 +86,30 @@ func calculateProgress(now: Date = Date(), calendar: Calendar = .current) -> Tim
     return TimeProgress(day: dayProgress, week: weekProgress, month: monthProgress, year: yearProgress)
 }
 
-
-/// Pure timer math — no state, no SwiftUI. The app keeps the @AppStorage
-/// properties and delegates all logic here.
-enum TimerLogic {
-    /// The menu bar flashes "Done" for this long after the timer finishes,
-    /// then the app auto-reverts to the normal display.
+/// A countdown seen at one moment. The app saves `end` and `minutes`.
+struct Countdown {
+    /// How long the menu bar flashes "Done" before it goes back to normal.
     static let flashSeconds: TimeInterval = 10
 
-    static func isRunning(endRaw: Double, now: Date) -> Bool {
-        endRaw > 0 && now < endDate(endRaw)
+    let end: Double // seconds since 1970, 0 = no timer
+    let minutes: Int
+    let now: Date
+
+    private var left: TimeInterval { end - now.timeIntervalSince1970 }
+
+    var isRunning: Bool { end > 0 && left > 0 }
+    var isExpired: Bool { end > 0 && left <= 0 }
+    var isFlashing: Bool { isExpired && -left < Self.flashSeconds }
+
+    var elapsedFraction: Double {
+        guard end > 0, minutes > 0 else { return 0 }
+        return min(1, max(0, 1 - left / (Double(minutes) * 60)))
     }
 
-    static func isExpired(endRaw: Double, now: Date) -> Bool {
-        endRaw > 0 && now >= endDate(endRaw)
-    }
-
-    /// Seconds elapsed since the timer ended; 0 when no timer was ever set.
-    static func sinceExpiry(endRaw: Double, now: Date) -> TimeInterval {
-        endRaw > 0 ? now.timeIntervalSince(endDate(endRaw)) : 0
-    }
-
-    /// First `flashSeconds` after the timer finishes — menu bar flashes, then auto-reverts.
-    static func flashActive(endRaw: Double, now: Date) -> Bool {
-        let since = sinceExpiry(endRaw: endRaw, now: now)
-        return endRaw > 0 && since >= 0 && since < flashSeconds
-    }
-
-    static func remaining(endRaw: Double, now: Date) -> TimeInterval {
-        endRaw > 0 ? max(0, endDate(endRaw).timeIntervalSince(now)) : 0
-    }
-
-    static func elapsedFraction(endRaw: Double, durationMinutes: Int, now: Date) -> Double {
-        guard endRaw > 0, durationMinutes > 0 else { return 0 }
-        let total = Double(durationMinutes) * 60
-        return min(1, max(0, 1 - endDate(endRaw).timeIntervalSince(now) / total))
-    }
-
-    /// "9:41" for sub-hour timers, "1:04:09" for an hour or more.
-    static func countdownText(_ interval: TimeInterval) -> String {
-        let total = Int(interval.rounded())
+    /// Time left: "9:41", or "1:04:09" for an hour or more.
+    var text: String {
+        let total = Int(max(0, left).rounded())
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-    }
-
-    private static func endDate(_ raw: Double) -> Date {
-        Date(timeIntervalSince1970: raw)
     }
 }
