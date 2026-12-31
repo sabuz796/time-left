@@ -17,4 +17,3 @@ swiftc \
 
 "$TMP/TimeLeftTests"
 "$ROOT/tests/check_private_info_test.sh"
-

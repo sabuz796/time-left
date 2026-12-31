@@ -1,4 +1,5 @@
 #!/bin/bash
+# Builds the app and packs it into dist/TimeLeft.dmg.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

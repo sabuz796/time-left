@@ -1,4 +1,5 @@
 #!/bin/bash
+# Builds build/.apps/TimeLeft.app for Apple Silicon and Intel.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,27 +44,14 @@ lipo -create "$TMP/TimeLeft-arm64" "$TMP/TimeLeft-x86_64" \
   -output "$APP/Contents/MacOS/TimeLeft"
 cp "$ROOT/YearPassing/Info.plist" "$APP/Contents/Info.plist"
 # GitHub mark (Octicons, MIT) as vector PDF: tinted as a template image.
-cp "$ROOT/YearPassing/github-mark.pdf" "$APP/Contents/Resources/"
+cp "$ROOT/YearPassing/github-mark.pdf" "$ROOT/YearPassing/AppIcon.icns" "$APP/Contents/Resources/"
 
 ditto "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 # The XPC services are only for sandboxed apps; this app isn't sandboxed.
 rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" \
        "$APP/Contents/Frameworks/Sparkle.framework/XPCServices"
 
-ICONSET="$ROOT/build/AppIcon.iconset"
-rm -rf "$ICONSET"
-swiftc \
-  -target arm64-apple-macos13.0 \
-  -sdk "$SDK" \
-  -parse-as-library \
-  "$ROOT/scripts/gen_icon.swift" \
-  -o "$TMP/gen_icon"
-"$TMP/gen_icon" "$ICONSET"
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
-
-# Re-sign ad-hoc AFTER all bundle contents are final (icon etc.) so the
-# signature isn't stale. Required on Apple Silicon and avoids odd
-# Gatekeeper errors on unsigned apps.
+# Sign last, once the bundle is final. Apple Silicon won't run unsigned apps.
 codesign --force --deep -s - "$APP"
 
 echo "Built $APP"
