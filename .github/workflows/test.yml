@@ -12,8 +12,10 @@ jobs:
   test:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Run self-check
         run: ./scripts/test.sh
-      - name: Build app
-        run: ./scripts/build.sh
+      - name: Build DMG
+        run: ./scripts/build-dmg.sh
+      - name: Check the release script
+        run: ./tests/make_appcast_test.sh

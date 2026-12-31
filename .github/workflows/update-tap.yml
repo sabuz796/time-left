@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   bump-cask:
+    # Betas are not for everyone on Homebrew. Empty when started by hand or by release.yml.
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       - name: Download DMG and compute sha256
