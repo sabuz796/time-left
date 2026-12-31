@@ -93,6 +93,22 @@ struct Tests {
         check("year progress: Jan 1 noon is half a day in",
               abs(calculateProgress(now: jan1Noon, calendar: cal).year - 0.5 / 365.0) < 1e-9, true)
 
+        // Leap years and month ends.
+        check("leap year: Dec 31, 2028 is day 366",
+              abs(calculateProgress(now: date(2028, 12, 31, 12), calendar: cal).year - 365.5 / 366.0) < 1e-9, true)
+        check("leap year: Jan 1 has 365 days left",
+              timeLeftLabel(for: .year, now: date(2028, 1, 1), calendar: cal), "365 days left")
+        check("leap month: Feb 28 has 1 day left",
+              timeLeftLabel(for: .month, now: date(2028, 2, 28), calendar: cal), "1 day left")
+        check("month label: last day has 0 days left",
+              timeLeftLabel(for: .month, now: date(2026, 4, 30, 23), calendar: cal), "0 days left")
+        check("month progress: Feb 15 noon in a 28-day month",
+              abs(calculateProgress(now: date(2026, 2, 15, 12), calendar: cal).month - 14.5 / 28.0) < 1e-9, true)
+
+        // Saved in the user's settings and shown in the panel: renaming a case loses their choice.
+        check("scope: saved names", Scope.allCases.map(\.rawValue), ["day", "week", "month", "year", "timer"])
+        check("scope: shown names", Scope.allCases.map(\.name), ["Day", "Week", "Month", "Year", "Timer"])
+
         let now = date(2026, 10, 11, 12)
         /// A 30-minute timer started at `now`, seen `after` seconds later.
         func timer(after: Double, minutes: Int = 30) -> Countdown {
