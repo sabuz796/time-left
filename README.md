@@ -190,7 +190,7 @@ Click the label, click **Quit**, then drag **TimeLeft** from your Applications f
 
 This part is for people who want to change the code or build the app themselves. You don't need it to use the app.
 
-The app is SwiftUI, in `TimeLeft/`: `TimeLeftApp.swift` is the menu bar label and panel, `TimeCalculations.swift` is the calendar and timer math. Its one dependency is [Sparkle](https://sparkle-project.org), for updates. Each script in `scripts/` says at the top what it does.
+The app is SwiftUI, in `TimeLeft/`: `TimeLeftApp.swift` is the menu bar label and panel, `SettingsView.swift` is the Settings side, `Theme.swift` holds the colours and button styles, and `TimeCalculations.swift` is the calendar and timer math. Its one dependency is [Sparkle](https://sparkle-project.org), for updates. Each script in `scripts/` says at the top what it does.
 
 ### Everyday commands
 
