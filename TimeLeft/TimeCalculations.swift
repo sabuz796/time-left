@@ -4,25 +4,6 @@ enum Scope: String, CaseIterable {
     case day, week, month, year, timer
 
     var name: String { rawValue.capitalized }
-
-    var letter: String { String(rawValue.prefix(1)).uppercased() }
-}
-
-struct TimeProgress {
-    let day: Double      // 0.0 – 1.0
-    let week: Double     // 0.0 – 1.0
-    let month: Double    // 0.0 – 1.0
-    let year: Double     // 0.0 – 1.0
-
-    func value(for scope: Scope) -> Double {
-        switch scope {
-        case .day: day
-        case .week: week
-        case .month: month
-        case .year: year
-        case .timer: 0 // timer progress is handled separately (elapsed fraction)
-        }
-    }
 }
 
 /// Days from the start of `calendar`'s week. 0 = the user's first day of the
@@ -41,49 +22,35 @@ private func today(_ calendar: Calendar, _ now: Date) -> DateInterval {
         ?? DateInterval(start: calendar.startOfDay(for: now), duration: 86_400)
 }
 
-func timeLeftLabel(for scope: Scope, now: Date = Date(), calendar: Calendar = .current) -> String {
+/// Whole days of the period already over, and how many days it has.
+private func days(in scope: Scope, _ calendar: Calendar, _ now: Date) -> (over: Int, total: Int) {
     switch scope {
-    case .day:
-        let comps = calendar.dateComponents([.hour, .minute], from: now, to: today(calendar, now).end)
-        return "\(comps.hour ?? 0)h \(comps.minute ?? 0)m left"
     case .week:
-        return leftLabel(days: 6 - weekOffset(calendar, date: now))
+        (weekOffset(calendar, date: now), 7)
     case .month:
-        let daysInMonth = calendar.range(of: .day, in: .month, for: now)?.count ?? 30
-        let dayOfMonth = calendar.component(.day, from: now)
-        return leftLabel(days: daysInMonth - dayOfMonth)
+        (calendar.component(.day, from: now) - 1, calendar.range(of: .day, in: .month, for: now)?.count ?? 30)
     case .year:
-        let daysInYear = calendar.range(of: .day, in: .year, for: now)?.count ?? 365
-        let dayOfYear = calendar.ordinality(of: .day, in: .year, for: now) ?? 1
-        return leftLabel(days: daysInYear - dayOfYear)
-    case .timer:
-        return "" // countdown label is built in the app from the timer end date
+        ((calendar.ordinality(of: .day, in: .year, for: now) ?? 1) - 1, calendar.range(of: .day, in: .year, for: now)?.count ?? 365)
+    case .day, .timer: // the timer has its own math in Countdown
+        (0, 1)
     }
 }
 
-private func leftLabel(days: Int) -> String {
-    days == 1 ? "1 day left" : "\(days) days left"
+func timeLeftLabel(for scope: Scope, now: Date, calendar: Calendar = .current) -> String {
+    if scope == .day {
+        let comps = calendar.dateComponents([.hour, .minute], from: now, to: today(calendar, now).end)
+        return "\(comps.hour ?? 0)h \(comps.minute ?? 0)m left"
+    }
+    let days = days(in: scope, calendar, now)
+    let left = days.total - days.over - 1
+    return left == 1 ? "1 day left" : "\(left) days left"
 }
 
-func calculateProgress(now: Date = Date(), calendar: Calendar = .current) -> TimeProgress {
-    // Day progress — real elapsed time over the real day length, so 23h/25h
-    // clock-change days agree with the "h m left" label.
-    let day = today(calendar, now)
-    let dayProgress = now.timeIntervalSince(day.start) / day.duration
-
-    // Week, month, year: whole days elapsed plus today's fraction, so all
-    // four scopes move smoothly instead of jumping at midnight.
-    let weekProgress = (Double(weekOffset(calendar, date: now)) + dayProgress) / 7.0
-
-    let dayOfMonth = calendar.component(.day, from: now)
-    let daysInMonth = calendar.range(of: .day, in: .month, for: now)?.count ?? 30
-    let monthProgress = (Double(dayOfMonth - 1) + dayProgress) / Double(daysInMonth)
-
-    let dayOfYear = calendar.ordinality(of: .day, in: .year, for: now) ?? 1
-    let daysInYear = calendar.range(of: .day, in: .year, for: now)?.count ?? 365
-    let yearProgress = (Double(dayOfYear - 1) + dayProgress) / Double(daysInYear)
-
-    return TimeProgress(day: dayProgress, week: weekProgress, month: monthProgress, year: yearProgress)
+/// How much of the period has passed, 0 to 1. Today counts by real elapsed time,
+/// so 23h and 25h days are right and no scope jumps at midnight.
+func progress(of scope: Scope, now: Date, calendar: Calendar = .current) -> Double {
+    let today = today(calendar, now), days = days(in: scope, calendar, now)
+    return (Double(days.over) + now.timeIntervalSince(today.start) / today.duration) / Double(days.total)
 }
 
 /// A countdown seen at one moment. The app saves `end` and `minutes`.

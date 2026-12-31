@@ -36,12 +36,12 @@ struct Tests {
         check("offset: Sunday is day 0", weekOffset(cal, date: sunday), 0)
         check("offset: Saturday is day 6", weekOffset(cal, date: saturday), 6)
         check("offset: Monday is day 1", weekOffset(cal, date: monday), 1)
-        check("week progress: first day starts at 0", calculateProgress(now: sunday, calendar: cal).week, 0.0)
+        check("week progress: first day starts at 0", progress(of: .week, now: sunday, calendar: cal), 0.0)
         check("week progress: first day ends below 1/7",
-              calculateProgress(now: date(2026, 10, 11, 23), calendar: cal).week < 1.0 / 7.0, true)
+              progress(of: .week, now: date(2026, 10, 11, 23), calendar: cal) < 1.0 / 7.0, true)
         // Last day of the week should be nearly elapsed, not stuck at 6/7.
         check("week progress: last day ends at 1",
-              calculateProgress(now: date(2026, 10, 17, 23), calendar: cal).week > 0.99, true)
+              progress(of: .week, now: date(2026, 10, 17, 23), calendar: cal) > 0.99, true)
         check("week label: Sunday has 6 days left",
               timeLeftLabel(for: .week, now: sunday, calendar: cal), "6 days left")
         check("week label: Saturday has 0 days left",
@@ -52,7 +52,7 @@ struct Tests {
         cal.firstWeekday = 2 // Monday-first (most of Europe)
         check("offset: Monday is day 0", weekOffset(cal, date: monday), 0)
         check("offset: Sunday is day 6", weekOffset(cal, date: sunday), 6)
-        check("week progress: first day starts at 0", calculateProgress(now: monday, calendar: cal).week, 0.0)
+        check("week progress: first day starts at 0", progress(of: .week, now: monday, calendar: cal), 0.0)
         check("week label: Monday has 6 days left",
               timeLeftLabel(for: .week, now: monday, calendar: cal), "6 days left")
         check("week label: Sunday has 0 days left",
@@ -71,10 +71,10 @@ struct Tests {
         ny.timeZone = TimeZone(identifier: "America/New_York")!
         let springForward3am = ny.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 3))!
         check("DST spring: 3 AM is 2h of a 23h day",
-              abs(calculateProgress(now: springForward3am, calendar: ny).day - 2.0 / 23.0) < 1e-9, true)
+              abs(progress(of: .day, now: springForward3am, calendar: ny) - 2.0 / 23.0) < 1e-9, true)
         let fallBack3am = ny.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 3))!
         check("DST fall: 3 AM is 4h of a 25h day",
-              abs(calculateProgress(now: fallBack3am, calendar: ny).day - 4.0 / 25.0) < 1e-9, true)
+              abs(progress(of: .day, now: fallBack3am, calendar: ny) - 4.0 / 25.0) < 1e-9, true)
 
         // Cairo's clocks jump from midnight to 1 AM, so that day starts at 01:00.
         // It still ends at the next midnight, not at 01:00 the day after.
@@ -84,18 +84,18 @@ struct Tests {
         check("DST at midnight: label ends at midnight",
               timeLeftLabel(for: .day, now: cairoLate, calendar: cairo), "0h 30m left")
         check("DST at midnight: 23:30 is 22.5h of a 23h day",
-              abs(calculateProgress(now: cairoLate, calendar: cairo).day - 22.5 / 23.0) < 1e-9, true)
+              abs(progress(of: .day, now: cairoLate, calendar: cairo) - 22.5 / 23.0) < 1e-9, true)
 
         // Month and year move through the day, like week, instead of jumping at midnight.
         let jan1Noon = date(2026, 1, 1, 12)
         check("month progress: Jan 1 noon is half a day in",
-              abs(calculateProgress(now: jan1Noon, calendar: cal).month - 0.5 / 31.0) < 1e-9, true)
+              abs(progress(of: .month, now: jan1Noon, calendar: cal) - 0.5 / 31.0) < 1e-9, true)
         check("year progress: Jan 1 noon is half a day in",
-              abs(calculateProgress(now: jan1Noon, calendar: cal).year - 0.5 / 365.0) < 1e-9, true)
+              abs(progress(of: .year, now: jan1Noon, calendar: cal) - 0.5 / 365.0) < 1e-9, true)
 
         // Leap years and month ends.
         check("leap year: Dec 31, 2028 is day 366",
-              abs(calculateProgress(now: date(2028, 12, 31, 12), calendar: cal).year - 365.5 / 366.0) < 1e-9, true)
+              abs(progress(of: .year, now: date(2028, 12, 31, 12), calendar: cal) - 365.5 / 366.0) < 1e-9, true)
         check("leap year: Jan 1 has 365 days left",
               timeLeftLabel(for: .year, now: date(2028, 1, 1), calendar: cal), "365 days left")
         check("leap month: Feb 28 has 1 day left",
@@ -103,7 +103,7 @@ struct Tests {
         check("month label: last day has 0 days left",
               timeLeftLabel(for: .month, now: date(2026, 4, 30, 23), calendar: cal), "0 days left")
         check("month progress: Feb 15 noon in a 28-day month",
-              abs(calculateProgress(now: date(2026, 2, 15, 12), calendar: cal).month - 14.5 / 28.0) < 1e-9, true)
+              abs(progress(of: .month, now: date(2026, 2, 15, 12), calendar: cal) - 14.5 / 28.0) < 1e-9, true)
 
         // Saved in the user's settings and shown in the panel: renaming a case loses their choice.
         check("scope: saved names", Scope.allCases.map(\.rawValue), ["day", "week", "month", "year", "timer"])

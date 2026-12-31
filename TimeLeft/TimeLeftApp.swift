@@ -40,7 +40,6 @@ private final class UpdateReminder: NSObject, ObservableObject, SPUUpdaterDelega
 
 @main
 struct TimeLeftApp: App {
-    @State private var progress = calculateProgress()
     @AppStorage("selectedScope") private var selectedScopeRaw = Scope.year.rawValue
     @AppStorage("timerDurationMinutes") private var timerDurationMinutes = 5
     @AppStorage("timerStartedMinutes") private var timerStartedMinutes = 0
@@ -122,7 +121,6 @@ struct TimeLeftApp: App {
 
     private func tick() {
         now = Date()
-        progress = calculateProgress(now: now)
         if countdown.isFlashing && !reduceMotion { bounceUp.toggle() }
         if countdown.isExpired && !countdown.isFlashing { resetTimer() }
     }
@@ -227,8 +225,8 @@ struct TimeLeftApp: App {
                 } else if selectedScope == .timer {
                     Text("timer")
                 } else {
-                    let pct = Int(progress.value(for: selectedScope) * 100)
-                    Text("\(selectedScope.letter): \(pct)%")
+                    let pct = Int(progress(of: selectedScope, now: now) * 100)
+                    Text("\(selectedScope.name.prefix(1)): \(pct)%")
                         .monospacedDigit()
                         // VoiceOver: "Year 71% passed", not "hourglass, Y: 71%".
                         .accessibilityLabel("\(selectedScope.name) \(pct)% passed")
@@ -285,7 +283,7 @@ struct TimeLeftApp: App {
 
     private func ringHero(scope: Scope) -> some View {
         let isTimer = scope == .timer
-        let pct = isTimer ? countdown.elapsedFraction : progress.value(for: scope)
+        let pct = isTimer ? countdown.elapsedFraction : progress(of: scope, now: now)
         return ZStack {
             Circle()
                 .stroke(Color.primary.opacity(0.10), lineWidth: 10)
@@ -436,7 +434,7 @@ struct TimeLeftApp: App {
     }
 
     private func scopeRow(_ scope: Scope) -> some View {
-        let pct = progress.value(for: scope)
+        let pct = progress(of: scope, now: now)
         let isActive = selectedScope == scope
         return Button {
             select(scope)
