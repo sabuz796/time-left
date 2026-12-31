@@ -25,7 +25,7 @@ WEB='vc[aikpr]_[A-Za-z0-9]{24,}|nfp_[A-Za-z0-9]{30,}|cf(k|ut|at|ast)_[A-Za-z0-9]
 BACKEND='GOCSPX-[A-Za-z0-9_-]{24,}|ya29\.[A-Za-z0-9_-]{30,}|1//0[A-Za-z0-9_-]{40,}|hooks\.slack\.com/(services|workflows|triggers)/[A-Za-z0-9+/]{40,}|SK[0-9a-f]{32}|key-[0-9a-f]{32}|[0-9a-f]{32}-us[0-9]{1,2}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24}|HRKU-[A-Za-z0-9_-]{36,}|fo1_[A-Za-z0-9_-]{43}|fm[12][ar]?_[A-Za-z0-9+/]{100,}|hv[bs]\.[A-Za-z0-9_-]{24,}|[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,}|dckr_[op]at_[A-Za-z0-9_-]{27,}|pypi-AgEI[A-Za-z0-9_-]{50,}|rubygems_[0-9a-f]{48}|hf_[A-Za-z0-9]{30,}|gsk_[A-Za-z0-9]{40,}|xai-[A-Za-z0-9_]{70,}|pplx-[A-Za-z0-9]{48}|r8_[A-Za-z0-9_-]{37}|glc_[A-Za-z0-9+/]{32,}|glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}|[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,}'
 DATABASE='sb_secret_[A-Za-z0-9_-]{20,}|sbp_[A-Za-z0-9_]{40,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9_.=-]{32,}|napi_[A-Za-z0-9]{40,}|dapi[0-9a-f]{32}|mdb_sa_sk_[A-Za-z0-9_-]{20,}'
 # The last part is a line holding only a 32-byte key in base64, which is how Sparkle exports the update-signing key.
-TOKEN='(^|[^A-Za-z0-9])(gh[oprsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{20,}|A[KS]IA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}|[rs]k_(live|test)_[A-Za-z0-9]{16,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{32,}|[Bb]earer +[A-Za-z0-9._~+/-]{20,}|do[opr]_v1_[a-f0-9]{64}|gl(rt|ptt|dt)-[A-Za-z0-9_-]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AccountKey=[A-Za-z0-9+/]{40,}|client-key-data: *[A-Za-z0-9+/=]{20,}|"auth" *: *"[A-Za-z0-9+/=]{20,}"|'"$WEB|$BACKEND|$DATABASE"')|BEGIN ([A-Z]+ )*PRIVATE KEY|'"$TAB"'[A-Za-z0-9+/]{43}=$'
+TOKEN='(^|[^A-Za-z0-9])(gh[oprsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{20,}|A[KS]IA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}|[rs]k_(live|test)_[A-Za-z0-9]{16,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{32,}|[Bb]earer +[A-Za-z0-9._~+/-]{20,}|do[opr]_v1_[a-f0-9]{64}|gl(rt|ptt|dt)-[A-Za-z0-9_-]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AccountKey=[A-Za-z0-9+/]{40,}|client-key-data: *[A-Za-z0-9+/=]{20,}|"auth" *: *"[A-Za-z0-9+/=]{20,}"|'"$WEB|$BACKEND|$DATABASE"')|BEGIN ([A-Z]+ )*PRIVATE KEY|'"$TAB"' *[A-Za-z0-9+/]{43}=[[:space:]]*$'
 # A web or database address with a password in it. Allowed: localhost, and stand-ins such as ${DB_PASS} or "password".
 URL_LOGIN="[a-z]://[^]\"'\`:/@[:space:][]*:[^\"'\`@/[:space:]]+@"
 URL_LOGIN_OK="(.|^)[a-z]://([^@[:space:]]*@(localhost|127\.0\.0\.1)|[^:/@[:space:]]*:([\$<*{(]|(password|pass|changeme|secret)@))"
@@ -62,14 +62,16 @@ search() { # PATTERN [GREP-FLAG], lines on stdin
     else grep -aE ${2:-} -e "$1" || true; fi
 }
 
-# look LINES KIND PATTERN ALLOWED [GREP-FLAG]. LINES holds "place<TAB>line<TAB>text".
+# look LINES KIND PATTERN ALLOWED [GREP-FLAG] [STAND-IN]. LINES holds "place<TAB>line<TAB>text".
+# STAND-IN is left where something allowed was taken out.
 look() {
-    sed -E "s~$4~\\1~g${5:+I}" "$1" | search "$3" ${5:-} \
+    sed -E "s~$4~\\1${6:-}~g${5:+I}" "$1" | search "$3" ${5:-} \
         | awk -F'\t' -v kind="$2" '{ print $1 ($2 == "" ? "" : " line " $2) " contains " kind }' >> "$found"
 }
 
 check_lines() { # LINES [EMAIL-PATTERN]
-    look "$1" "an email address" "${2:-$EMAIL}" "$EMAIL_OK"
+    # The stand-in keeps a real address visible when it only starts like an example.
+    look "$1" "an email address" "${2:-$EMAIL}" "$EMAIL_OK" "" aaa@aa
     look "$1" "a home-folder path" "$HOME_PATH" "$HOME_OK"
     look "$1" "a token or private key" "$TOKEN" '(^$)'
     look "$1" "a password or secret" "$PASSWORD|$QUOTED_TOKEN|$BARE_PASSWORD" "$PASSWORD_OK" -i
@@ -80,7 +82,7 @@ check_lines() { # LINES [EMAIL-PATTERN]
 
 check_names() { # paths on stdin
     cat > "$work/names"
-    { grep -aE "$SECRET_FILE" "$work/names" || true; } | { grep -avE "$SECRET_FILE_OK" || true; } \
+    { grep -aiE "$SECRET_FILE" "$work/names" || true; } | { grep -aivE "$SECRET_FILE_OK" || true; } \
         | sed 's/$/ is a secret or certificate file/' >> "$found"
     { grep -aiE "$RISKY_FILE" "$work/names" || true; } \
         | sed 's/$/ is a backup, database dump or saved browser data file/' >> "$found"
@@ -108,7 +110,7 @@ check_files() {
             printf '%s\t\t%s\n' "$file" "$(readlink "$file")" >> "$work/lines"
         elif [ ! -f "$file" ]; then
             continue # a nested repository
-        elif [ ! -s "$file" ] || grep -qI '' "$file"; then
+        elif [ ! -s "$file" ] || grep -qI '' < "$file"; then # "<": a file can be named "-"
             PLACE="$file" awk '{ print ENVIRON["PLACE"] "\t" FNR "\t" $0 }' < "$file" >> "$work/lines"
         else
             check_binary "$file" < "$file"
@@ -166,7 +168,8 @@ case "${1:-}" in
         done ;;
     --app)
         [ -d "${2:?app path missing}" ] || { echo "No app at $2" >&2; exit 2; }
-        find "$2" -type f > "$work/files"
+        # The code signature lists a checksum per file, and those look like keys.
+        find "$2" -type f ! -path '*/_CodeSignature/CodeResources' > "$work/files"
         check_names < "$work/files"
         while IFS= read -r file; do check_binary "${file#"$2"/}" < "$file"; done < "$work/files" ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
