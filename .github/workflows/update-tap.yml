@@ -34,12 +34,22 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$TAP_KEY" > ~/.ssh/tap_key
           chmod 600 ~/.ssh/tap_key
-          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          # GitHub's published key: https://api.github.com/meta
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
           export GIT_SSH_COMMAND="ssh -i ~/.ssh/tap_key"
           git clone git@github.com:sabuz796/homebrew-tap.git tap
           cd tap
           sed -i "s/^  version \".*\"/  version \"${VERSION}\"/" Casks/time-left.rb
           sed -i "s/^  sha256 \".*\"/  sha256 \"${SHA}\"/" Casks/time-left.rb
+          # The app updates itself (Sparkle), so Homebrew has to be told.
+          grep -q '^  auto_updates true$' Casks/time-left.rb \
+            || sed -i 's/^  depends_on macos:/  auto_updates true\n&/' Casks/time-left.rb
+          for LINE in "  version \"${VERSION}\"" "  sha256 \"${SHA}\"" "  auto_updates true"; do
+            if ! grep -qxF "$LINE" Casks/time-left.rb; then
+              echo "::error::Cask is missing '$LINE'. Did its format change?"
+              exit 1
+            fi
+          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/time-left.rb

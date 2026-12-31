@@ -63,7 +63,7 @@ There are two ways. **Pick one.** If you've never heard of Homebrew, use option 
 1. Go to the [Releases page](https://github.com/sabuz796/time-left/releases).
 2. Under the newest version, click **`TimeLeft.dmg`** to download it (about 2 MB).
 3. Open your **Downloads** folder and double-click **`TimeLeft.dmg`**. A small window opens.
-4. Drag **`TimeLeft.app`** into your **Applications** folder.
+4. Drag **`TimeLeft.app`** onto the **Applications** folder next to it.
 5. Open your **Applications** folder and double-click **TimeLeft**.
 6. Look at the top right of your screen. You should see **`⏳ Y: 71%`** (your number will differ). 🎉
 
@@ -137,7 +137,7 @@ These commands only remove the "downloaded from the internet" marker that macOS 
 2. Pick a length: **5m, 10m, 15m, 30m or 1h**.
 3. Click **Start**.
 
-The menu bar now counts down, for example `9:41`, or `1:04:09` for an hour or more. You can close the panel and keep working. When time is up, you'll see a "Time's up" notification and hear a chime (if you allowed notifications the first time the app asked). The timer keeps going even if you quit and reopen the app.
+The menu bar now counts down, for example `9:41`, or `1:04:09` for an hour or more. You can close the panel and keep working. When time is up, you'll see a "Time's up" notification and hear a chime (if you allowed notifications the first time the app asked). It reaches you even if you quit the app, and if your Mac was asleep you'll see it when it wakes.
 
 To stop early, open the panel and click **Stop**.
 
@@ -148,7 +148,7 @@ Click the **gear** at the bottom right of the panel. The panel flips to Settings
 | Setting | What it does |
 |---|---|
 | **Launch at Login** | Starts Time Left by itself whenever you turn on your Mac. Recommended. |
-| **Auto-update** | Checks for new versions and installs them for you. On by default. |
+| **Auto-update** | Checks for new versions and installs them when you quit the app. On by default. When one is waiting, the panel shows **Update ready**; click it to install right away. |
 | **Check for updates** | How often to check: **Daily**, **Weekly** (default) or **Monthly**. |
 | **Check for updates now** | Checks right away instead of waiting. |
 | **Last checked** | When it last looked for a new version. |
@@ -204,7 +204,7 @@ This part is for people who want to change the code or build the app themselves.
 You need Xcode (or its command line tools) installed. Run these from the project folder:
 
 ```bash
-# run the math self-check (no framework, no deps: swiftc + run)
+# run the self-checks: calendar/timer math and the private-info scanner
 ./scripts/test.sh
 
 # build + run instantly without installing (your edit-and-test loop)
@@ -215,6 +215,12 @@ You need Xcode (or its command line tools) installed. Run these from the project
 
 # rebuild the DMG (dist/TimeLeft.dmg)
 ./scripts/build-dmg.sh
+```
+
+To have every push checked for private information first, run this once per clone:
+
+```bash
+git config core.hooksPath .githooks
 ```
 
 ### Releasing a new version
@@ -232,14 +238,15 @@ To release by hand instead: run `./scripts/build-dmg.sh && ./scripts/make-appcas
 **One-time setup for automatic releases:** the key that signs updates lives in your login Keychain (account `time-left`). Copy it into the GitHub secret that the release workflow reads:
 
 ```bash
-build/sparkle-2.11.0/bin/generate_keys --account time-left -x /tmp/tl.key && gh secret set SPARKLE_ED_PRIVATE_KEY < /tmp/tl.key && rm /tmp/tl.key
+d=$(mktemp -d); build/sparkle-2.11.0/bin/generate_keys --account time-left -x "$d/k" && gh secret set SPARKLE_ED_PRIVATE_KEY < "$d/k"; rm -rf "$d"
 ```
 
 ### Project layout
 
 ```
 scripts/build.sh            // swiftc → build/.apps/TimeLeft.app (universal, re-signed)
-scripts/test.sh             // swiftc + run the calendar/timer self-check
+scripts/test.sh             // run both self-checks in tests/
+scripts/check_private_info.sh // stops secrets and private info from being pushed
 scripts/dev.sh              // build + run without installing
 scripts/build-dmg.sh        // hdiutil → dist/TimeLeft.dmg
 scripts/make-appcast.sh     // signs the DMG, writes dist/appcast.xml (Sparkle feed)
@@ -248,7 +255,8 @@ YearPassing/YearPassingApp.swift   // MenuBarExtra: ring, scope rows, countdown 
 YearPassing/TimeCalculations.swift // pure Calendar math + Scope enum + TimerLogic
 YearPassing/Info.plist             // LSUIElement, AppIcon, Sparkle feed + public key
 YearPassing/github-mark.pdf        // GitHub logo for the Settings link (Octicons, MIT)
-tests/TimeCalculationsTests.swift  // 38 checks over the calendar + timer math
+tests/TimeCalculationsTests.swift  // checks over the calendar + timer math
+tests/check_private_info_test.sh   // checks that the scanner catches made-up secrets
 ```
 
 ## 📄 Licence

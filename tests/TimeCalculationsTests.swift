@@ -76,6 +76,16 @@ struct Tests {
         check("DST fall: 3 AM is 4h of a 25h day",
               abs(calculateProgress(now: fallBack3am, calendar: ny).day - 4.0 / 25.0) < 1e-9, true)
 
+        // Cairo's clocks jump from midnight to 1 AM, so that day starts at 01:00.
+        // It still ends at the next midnight, not at 01:00 the day after.
+        var cairo = Calendar(identifier: .gregorian)
+        cairo.timeZone = TimeZone(identifier: "Africa/Cairo")!
+        let cairoLate = cairo.date(from: DateComponents(year: 2026, month: 4, day: 24, hour: 23, minute: 30))!
+        check("DST at midnight: label ends at midnight",
+              timeLeftLabel(for: .day, now: cairoLate, calendar: cairo), "0h 30m left")
+        check("DST at midnight: 23:30 is 22.5h of a 23h day",
+              abs(calculateProgress(now: cairoLate, calendar: cairo).day - 22.5 / 23.0) < 1e-9, true)
+
         // Month and year move through the day, like week, instead of jumping at midnight.
         let jan1Noon = date(2026, 1, 1, 12)
         check("month progress: Jan 1 noon is half a day in",

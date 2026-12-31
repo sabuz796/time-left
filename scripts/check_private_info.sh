@@ -10,6 +10,7 @@
 # It can't recognise names or read text in images: look at those yourself.
 set -euo pipefail
 export LC_ALL=C
+TAB=$'\t'
 
 EMAIL='[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}'
 # GitHub's private addresses, examples, git@host: remotes, icon@2x.png and react@18.2.0-rc.1.
@@ -19,11 +20,12 @@ EMAIL_OK='(^|[^A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+@users\.noreply\.github\.com|no
 EMAIL_BINARY='[A-Za-z0-9._%+-]{3,}@([A-Za-z0-9-]{2,}\.)+(com|org|net|io|dev|app|me|edu|gov|eu|de|uk|fr|es|it|nl|in|bd)([^A-Za-z]|$)'
 HOME_PATH='/Users/[A-Za-z0-9._-]+|/home/[A-Za-z0-9._-]+/'
 HOME_OK='(^|.)/(Users|home)/(runner|Shared|you|yourname|username|user|name)([^A-Za-z0-9._-]|$)'
-# Tokens by area, joined into TOKEN below. The README lists the service behind each one.
+# Tokens by area, joined into TOKEN below.
 WEB='vc[aikpr]_[A-Za-z0-9]{24,}|nfp_[A-Za-z0-9]{30,}|cf(k|ut|at|ast)_[A-Za-z0-9]{40,}|sntry[su]_[A-Za-z0-9+/=_-]{40,}|sk\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|shp(at|ca|pa|ss)_[A-Fa-f0-9]{32}|figd_[A-Za-z0-9_-]{30,}|EAA[B-Z][A-Za-z0-9]{100,}'
 BACKEND='GOCSPX-[A-Za-z0-9_-]{24,}|ya29\.[A-Za-z0-9_-]{30,}|1//0[A-Za-z0-9_-]{40,}|hooks\.slack\.com/(services|workflows|triggers)/[A-Za-z0-9+/]{40,}|SK[0-9a-f]{32}|key-[0-9a-f]{32}|[0-9a-f]{32}-us[0-9]{1,2}|re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24}|HRKU-[A-Za-z0-9_-]{36,}|fo1_[A-Za-z0-9_-]{43}|fm[12][ar]?_[A-Za-z0-9+/]{100,}|hv[bs]\.[A-Za-z0-9_-]{24,}|[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_=-]{60,}|dckr_[op]at_[A-Za-z0-9_-]{27,}|pypi-AgEI[A-Za-z0-9_-]{50,}|rubygems_[0-9a-f]{48}|hf_[A-Za-z0-9]{30,}|gsk_[A-Za-z0-9]{40,}|xai-[A-Za-z0-9_]{70,}|pplx-[A-Za-z0-9]{48}|r8_[A-Za-z0-9_-]{37}|glc_[A-Za-z0-9+/]{32,}|glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}|[A-Za-z0-9_~.]{3}[0-9]Q~[A-Za-z0-9_~.-]{31,}'
 DATABASE='sb_secret_[A-Za-z0-9_-]{20,}|sbp_[A-Za-z0-9_]{40,}|pscale_(tkn|pw|oauth)_[A-Za-z0-9_.=-]{32,}|napi_[A-Za-z0-9]{40,}|dapi[0-9a-f]{32}|mdb_sa_sk_[A-Za-z0-9_-]{20,}'
-TOKEN='(^|[^A-Za-z0-9])(gh[oprsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{20,}|A[KS]IA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}|[rs]k_live_[A-Za-z0-9]{16,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{32,}|[Bb]earer +[A-Za-z0-9._~+/-]{20,}|do[opr]_v1_[a-f0-9]{64}|gl(rt|ptt|dt)-[A-Za-z0-9_-]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AccountKey=[A-Za-z0-9+/]{40,}|client-key-data: *[A-Za-z0-9+/=]{20,}|"auth" *: *"[A-Za-z0-9+/=]{20,}"|'"$WEB|$BACKEND|$DATABASE"')|BEGIN ([A-Z]+ )*PRIVATE KEY'
+# The last part is a line holding only a 32-byte key in base64, which is how Sparkle exports the update-signing key.
+TOKEN='(^|[^A-Za-z0-9])(gh[oprsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{20,}|A[KS]IA[0-9A-Z]{16}|AIza[A-Za-z0-9_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}|[rs]k_(live|test)_[A-Za-z0-9]{16,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{32,}|[Bb]earer +[A-Za-z0-9._~+/-]{20,}|do[opr]_v1_[a-f0-9]{64}|gl(rt|ptt|dt)-[A-Za-z0-9_-]{20,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{33}|discord(app)?\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]{30,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|AccountKey=[A-Za-z0-9+/]{40,}|client-key-data: *[A-Za-z0-9+/=]{20,}|"auth" *: *"[A-Za-z0-9+/=]{20,}"|'"$WEB|$BACKEND|$DATABASE"')|BEGIN ([A-Z]+ )*PRIVATE KEY|'"$TAB"'[A-Za-z0-9+/]{43}=$'
 # A web or database address with a password in it. Allowed: localhost, and stand-ins such as ${DB_PASS} or "password".
 URL_LOGIN="[a-z]://[^]\"'\`:/@[:space:][]*:[^\"'\`@/[:space:]]+@"
 URL_LOGIN_OK="(.|^)[a-z]://([^@[:space:]]*@(localhost|127\.0\.0\.1)|[^:/@[:space:]]*:([\$<*{(]|(password|pass|changeme|secret)@))"
@@ -48,7 +50,6 @@ RISKY_FILE='(^|/)(cookies\.txt|Cookies|Login Data|[^/]*\.(har|bak|backup|old|ori
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 found="$work/found"; : > "$found"
-TAB=$'\t'
 
 # awk is about 40 times faster than macOS grep on a pattern as long as TOKEN. Some older versions of awk
 # can't read it, so try it on a made-up key first and keep grep for those.

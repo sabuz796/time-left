@@ -1,21 +1,20 @@
 import AppKit
-import Combine
 import SwiftUI
 import ServiceManagement
 import Sparkle
 import UserNotifications
 
 extension Scope {
-    /// Ring and bar colors. One hex per scope per appearance — the lighter
-    /// set for light mode, a lifted set for dark so the bars don't sink into
-    /// a dark panel. No derived/interpolated values: these are the palette.
+    /// Ring and bar colors. One hex per scope per appearance: the light-mode set
+    /// is at least 3:1 on white, the dark set is lifted so the bars don't sink
+    /// into a dark panel. No derived/interpolated values: these are the palette.
     var color: Color {
         switch self {
-        case .day: adaptive(light: 0x5B9BD5, dark: 0x7BB8E8)
+        case .day: adaptive(light: 0x5296D3, dark: 0x7BB8E8)
         case .week: adaptive(light: 0x9B7EBD, dark: 0xB39DDB)
-        case .month: adaptive(light: 0x6BBF8A, dark: 0x8FD4A8)
-        case .year: adaptive(light: 0xFF9A8B, dark: 0xFFB3A1)
-        case .timer: adaptive(light: 0xF2B35A, dark: 0xF7C56B)
+        case .month: adaptive(light: 0x46A268, dark: 0x8FD4A8)
+        case .year: adaptive(light: 0xE0675A, dark: 0xFFB3A1)
+        case .timer: adaptive(light: 0xCD7F10, dark: 0xF7C56B)
         }
     }
 
@@ -36,12 +35,59 @@ extension Scope {
     }
 }
 
-/// Press state for the panel's custom capsule buttons. `.plain` drops it
-/// entirely; the system styles bring a bezel that double-stacks on our
-/// capsule fills. Press only — no hover or focus ring (see .focusable()).
+/// Press, hover and disabled states for the panel's custom capsule buttons.
+/// `.plain` drops them entirely; the system styles bring a bezel that
+/// double-stacks on our capsule fills. No focus ring (see .focusable()).
 private struct CapsulePress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.55 : 1)
+        Face(configuration: configuration)
+    }
+
+    private struct Face: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.55 : hovering ? 0.8 : 1)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Shows the "Time's up" banner even while the panel is open: without this,
+/// macOS keeps notifications quiet for the app you are using.
+private final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+}
+
+/// Tells the panel that an update is waiting. Sparkle installs on quit, which a
+/// menu bar app may not do for weeks, and its own window opens behind others.
+private final class UpdateReminder: NSObject, ObservableObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+    @Published var waiting = false
+    /// Set once an update is downloaded: installs it and reopens the app.
+    private(set) var installNow: (() -> Void)?
+
+    func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
+                 immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
+        installNow = immediateInstallHandler
+        waiting = true
+        return true
+    }
+
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
+                                                   state: SPUUserUpdateState) {
+        if !state.userInitiated { waiting = true }
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        waiting = installNow != nil
     }
 }
 
@@ -52,26 +98,30 @@ struct YearPassingApp: App {
     @AppStorage("timerDurationMinutes") private var timerDurationMinutes = 5
     @AppStorage("timerStartedMinutes") private var timerStartedMinutes = 0
     @AppStorage("timerEndDate") private var timerEndDateRaw = 0.0      // 0 = no timer
-    @AppStorage("timerNotifiedEndDate") private var notifiedEndDateRaw = 0.0
     @State private var now = Date()
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    /// Why Launch at Login didn't turn on, or nil.
+    @State private var loginProblem: String?
     /// Kept alive for the app's lifetime: it owns the updater and Sparkle's
     /// update windows ("Check for updates now" goes through it).
     private let updaterController: SPUStandardUpdaterController
     private var updater: SPUUpdater { updaterController.updater }
+    @StateObject private var updateReminder: UpdateReminder
+    private let notificationPresenter = NotificationPresenter()
     /// Sparkle keeps its own settings in UserDefaults; these mirror them so
     /// the checkbox and picker redraw when changed. Defaults live in Info.plist.
     @State private var autoUpdate: Bool
     @State private var updateCheckDays: Int
     @State private var bounceUp = false
     @State private var notificationsAllowed = true
-    /// Bumped each minute so `calculateProgress` runs 60× less often (#7).
-    @State private var lastProgressMinute = -1
     /// The gear flips the panel to settings and back.
     @State private var showSettings = false
 
     init() {
-        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        let reminder = UpdateReminder()
+        _updateReminder = StateObject(wrappedValue: reminder)
+        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: reminder, userDriverDelegate: reminder)
+        UNUserNotificationCenter.current().delegate = notificationPresenter
         // The checkbox follows "checks" only: that's the setting that makes
         // network calls, so "off" really means no network.
         _autoUpdate = State(initialValue: updaterController.updater.automaticallyChecksForUpdates)
@@ -82,9 +132,11 @@ struct YearPassingApp: App {
         max(1, Int((updater.updateCheckInterval / 86_400).rounded()))
     }
 
-    /// Sparkle's own update window can change these behind our back, so
-    /// re-read them each time settings open.
-    private func syncUpdateSettings() {
+    /// Sparkle's own update window and System Settings can change these behind
+    /// our back, so re-read them each time settings open.
+    private func syncSettings() {
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        loginProblem = nil
         autoUpdate = updater.automaticallyChecksForUpdates
         updateCheckDays = Self.checkDays(updater)
     }
@@ -94,6 +146,13 @@ struct YearPassingApp: App {
         updater.automaticallyChecksForUpdates = enabled
         updater.automaticallyDownloadsUpdates = enabled
         autoUpdate = enabled
+    }
+
+    private func checkForUpdates() {
+        // Menu bar apps aren't active by default; without this Sparkle's
+        // window opens behind whatever app is in front.
+        NSApp.activate(ignoringOtherApps: true)
+        updaterController.checkForUpdates(nil)
     }
 
     private func setUpdateCheckDays(_ days: Int) {
@@ -128,6 +187,10 @@ struct YearPassingApp: App {
         TimerLogic.remaining(endRaw: timerEndDateRaw, now: now)
     }
 
+    private var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
     private var timerElapsedFraction: Double {
         TimerLogic.elapsedFraction(endRaw: timerEndDateRaw, durationMinutes: startedMinutes, now: now)
     }
@@ -145,43 +208,44 @@ struct YearPassingApp: App {
     private func resetTimer() {
         timerEndDateRaw = 0
         timerStartedMinutes = 0
-        notifiedEndDateRaw = 0
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["timer-done"])
     }
 
     private func startTimer() {
+        now = Date() // idle, it can be a minute old: 5 minutes would open at 5:55
         timerStartedMinutes = timerDurationMinutes
-        timerEndDateRaw = Date().addingTimeInterval(Double(timerDurationMinutes) * 60).timeIntervalSince1970
-        notifiedEndDateRaw = 0
+        timerEndDateRaw = now.addingTimeInterval(Double(timerDurationMinutes) * 60).timeIntervalSince1970
+        scheduleTimerNotification()
         // Permission is asked at launch, not here: prompting over the menu bar
         // panel mid-press means a dismissal silently kills the notification.
+        Task { await refreshNotificationPermission() }
     }
 
-    private func fireTimerDoneNotification(durationMinutes: Int) {
-        // The Glass chime plays via NSSound (works even in Do Not Disturb);
-        // don't also set content.sound or the alert chimes twice.
-        if notificationsAllowed { NSSound(named: NSSound.Name("Glass"))?.play() }
+    /// Handed to macOS up front, so it arrives even if the app is closed or the
+    /// Mac sleeps past the end. The fixed identifier replaces any earlier one.
+    private func scheduleTimerNotification() {
+        let remaining = TimerLogic.remaining(endRaw: timerEndDateRaw, now: Date())
+        guard remaining > 0 else { return } // a zero interval crashes the trigger
         let content = UNMutableNotificationContent()
         content.title = "⏰ Time's up"
-        content.body = "Your \(durationMinutes) minute timer finished."
+        content.body = "Your \(startedMinutes) minute timer finished."
+        content.sound = .default
         UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: "timer-done", content: content, trigger: nil)
+            UNNotificationRequest(identifier: "timer-done", content: content,
+                                  trigger: UNTimeIntervalNotificationTrigger(timeInterval: remaining, repeats: false))
         )
     }
 
-    private func handleTimerTick() {
-        guard timerExpired else { return }
-        let since = TimerLogic.sinceExpiry(endRaw: timerEndDateRaw, now: now)
-        if notifiedEndDateRaw != timerEndDateRaw {
-            notifiedEndDateRaw = timerEndDateRaw
-            if since < 60 {
-                fireTimerDoneNotification(durationMinutes: startedMinutes)
-            }
-        }
-        if since >= TimerLogic.flashSeconds {
-            // resetTimer also leaves the Timer tab — otherwise the label falls
-            // through to "T: 0%", since progress.value(for: .timer) is always 0.
-            resetTimer()
-        }
+    private func refreshNotificationPermission() async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        notificationsAllowed = status == .authorized || status == .provisional
+    }
+
+    private func tick() {
+        now = Date()
+        progress = calculateProgress(now: now)
+        if flashActive && !reduceMotion { bounceUp.toggle() }
+        if timerExpired && !flashActive { resetTimer() }
     }
 
     private func toggleLaunchAtLogin(_ enabled: Bool) {
@@ -191,27 +255,28 @@ struct YearPassingApp: App {
             } else {
                 try SMAppService.mainApp.unregister()
             }
+            loginProblem = nil
         } catch {
             NSLog("Launch at Login toggle failed: \(error.localizedDescription)")
+            loginProblem = "Couldn't change this. Try again."
         }
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled
+        if enabled && status == .requiresApproval {
+            loginProblem = "Allow it in System Settings › Login Items."
+        }
     }
-
-    private let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     private var selectedScope: Scope {
         Scope(rawValue: selectedScopeRaw) ?? .year
     }
 
     private func select(_ scope: Scope) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
             selectedScopeRaw = scope.rawValue
         }
+        if scope == .timer { Task { await refreshNotificationPermission() } }
     }
-
-    /// Start-button fill. Timer scope colour, both appearances — the old
-    /// #C0392B red no longer belongs to the palette.
-    private static let timerFill = Scope.timer.color
 
     var body: some Scene {
         MenuBarExtra {
@@ -230,10 +295,24 @@ struct YearPassingApp: App {
                 }
                 .animation(.easeInOut(duration: 0.25), value: showSettings)
                 Divider()
-                Text("“Life is too short to be unhappy.”")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity)
+                // A waiting update takes the quote's line, so the panel height
+                // stays the same.
+                if updateReminder.waiting {
+                    Button {
+                        if let install = updateReminder.installNow { install() } else { checkForUpdates() }
+                    } label: {
+                        Label("Update ready. Click to install.", systemImage: "arrow.down.circle.fill")
+                            .font(.caption2.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle().inset(by: -5))
+                    }
+                    .buttonStyle(CapsulePress())
+                } else {
+                    Text("“Life is too short to be unhappy.”")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
                 HStack(spacing: Pad.row + 2) {
                     Link(destination: URL(string: "https://github.com/sabuz796/time-left/issues")!) {
                         Label("Report Bug", systemImage: "exclamationmark.bubble")
@@ -261,7 +340,7 @@ struct YearPassingApp: App {
                     .buttonStyle(CapsulePress())
 
                     Button {
-                        if !showSettings { syncUpdateSettings() }
+                        if !showSettings { syncSettings() }
                         showSettings.toggle()
                     } label: {
                         Image(systemName: "gearshape")
@@ -317,30 +396,25 @@ struct YearPassingApp: App {
                         .accessibilityLabel("\(selectedScope.name) \(pct)% passed")
                 }
             }
-            .onReceive(timer) { tick in
-                let minute = Calendar.current.component(.minute, from: tick)
-                // Touching `now` redraws the label. Only do it every 0.5s while a
-                // timer counts down or flashes; otherwise once a minute is enough.
-                guard timerEndDateRaw > 0 || minute != lastProgressMinute else { return }
-                now = tick
-                if flashActive { bounceUp.toggle() }
-                if minute != lastProgressMinute {
-                    lastProgressMinute = minute
-                    progress = calculateProgress(now: now)
+            // Twice a second while a timer counts down or flashes, otherwise
+            // asleep until the next minute starts. Restarts when a timer is
+            // started or cleared.
+            .task(id: timerEndDateRaw) {
+                while !Task.isCancelled {
+                    tick()
+                    let wait = timerEndDateRaw > 0
+                        ? 0.5
+                        : 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+                    try? await Task.sleep(for: .seconds(wait))
                 }
-                handleTimerTick()
             }
             .task {
-                // Asked once at launch, never over the panel mid-press.
-                let settings = await UNUserNotificationCenter.current().notificationSettings()
-                notificationsAllowed = (settings.authorizationStatus == .authorized
-                                        || settings.authorizationStatus == .provisional)
-                if settings.authorizationStatus == .notDetermined {
-                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-                    let after = await UNUserNotificationCenter.current().notificationSettings()
-                    notificationsAllowed = (after.authorizationStatus == .authorized
-                                            || after.authorizationStatus == .provisional)
-                }
+                // Asked once at launch, never over the panel mid-press. macOS
+                // only shows the prompt the first time.
+                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+                await refreshNotificationPermission()
+                // Covers a timer that was started before permission was given.
+                scheduleTimerNotification()
             }
         }
         .menuBarExtraStyle(.window)
@@ -425,6 +499,12 @@ struct YearPassingApp: App {
             ))
             .toggleStyle(.checkbox)
 
+            if let loginProblem {
+                Text(loginProblem)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Divider()
 
             Toggle("Auto-update", isOn: Binding(
@@ -451,12 +531,7 @@ struct YearPassingApp: App {
                 .disabled(!autoUpdate)
             }
 
-            Button {
-                // Menu bar apps aren't active by default; without this
-                // Sparkle's window opens behind whatever app is in front.
-                NSApp.activate(ignoringOtherApps: true)
-                updaterController.checkForUpdates(nil)
-            } label: {
+            Button(action: checkForUpdates) {
                 Label("Check for updates now", systemImage: "arrow.triangle.2.circlepath")
                     .font(.callout)
                     .frame(maxWidth: .infinity)
@@ -508,7 +583,7 @@ struct YearPassingApp: App {
                     : pct)
                 .stroke(scope.color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.easeInOut(duration: 0.35), value: scope)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: scope)
             VStack(spacing: 2) {
                 if isTimer {
                     if timerRunning {
@@ -567,11 +642,8 @@ struct YearPassingApp: App {
                         Text(minutes >= 60 ? "1h" : "\(minutes)m")
                             .font(.callout.weight(selected ? .semibold : .regular))
                             .monospacedDigit()
-                            // Unselected uses .primary, not .secondary: the
-                            // amber tint barely moves contrast either way
-                            // (2.38:1 at 7%, 2.33:1 at 22%), so the text colour
-                            // is the only lever that matters — primary is
-                            // 7.4:1 against the tint, secondary is 2.3:1.
+                            // Unselected uses .primary: .secondary is too
+                            // faint on the amber tint.
                             // Selected is solid amber + black, matching Start.
                             .foregroundStyle(selected ? Color.black : Color.primary)
                             .padding(.horizontal, Pad.pill)
@@ -589,6 +661,7 @@ struct YearPassingApp: App {
                     .frame(maxWidth: .infinity)
                     .buttonStyle(CapsulePress())
                     .disabled(timerRunning)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
             Spacer(minLength: Pad.row + 2)
@@ -596,9 +669,8 @@ struct YearPassingApp: App {
                 timerRunning ? resetTimer() : startTimer()
             } label: {
                 Label(timerRunning ? "Stop" : "Start", systemImage: timerRunning ? "stop.fill" : "play.fill")
-                    // Bold, not semibold: black-on-amber is high contrast
-                    // (11.4:1) but the semibold strokes read slightly soft
-                    // against the saturated fill.
+                    // Bold, not semibold: the semibold strokes read slightly
+                    // soft against the saturated fill.
                     .font(.callout.weight(.bold))
                     .frame(maxWidth: .infinity)
                     // Tall primary action absorbs spare region height.
@@ -607,15 +679,16 @@ struct YearPassingApp: App {
                         // One style for both states. The running state used a
                         // 18% amber wash with amber text — faint twice over.
                         RoundedRectangle(cornerRadius: 8)
-                            .fill(Self.timerFill)
+                            .fill(Scope.timer.color)
                     )
                     .foregroundStyle(Color.black)
             }
             .buttonStyle(CapsulePress())
-            if timerRunning {
-                // Shortened: the old 58-char sentence truncated mid-word at
-                // panel width ("…even if you quit a…") and sat at tertiary.
-                Text("Countdown keeps running in the menu bar.")
+            if !notificationsAllowed || timerRunning {
+                // Keep both short: longer text truncates at panel width.
+                Text(notificationsAllowed
+                    ? "Countdown keeps running in the menu bar."
+                    : "Notifications are off in System Settings.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -647,6 +720,7 @@ struct YearPassingApp: App {
                 // CapsulePress, not .plain: the system styles bring a bezel
                 // that double-stacks on the capsule fills.
                 .buttonStyle(CapsulePress())
+                .accessibilityAddTraits(selectedScope == scope ? .isSelected : [])
             }
         }
         .padding(3)
@@ -699,6 +773,7 @@ struct YearPassingApp: App {
             .contentShape(Rectangle())
         }
         .buttonStyle(CapsulePress())
+        .accessibilityAddTraits(isActive ? .isSelected : [])
         // Keeps a visible focus ring for Full Keyboard Access.
         .focusable()
     }

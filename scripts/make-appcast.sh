@@ -10,7 +10,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PLIST="$ROOT/YearPassing/Info.plist"
 DMG="$ROOT/dist/TimeLeft.dmg"
-SIGN="$ROOT/build/sparkle-2.11.0/bin/sign_update"
+SPARKLE_VERSION=$(sed -n 's/^SPARKLE_VERSION="\(.*\)"$/\1/p' "$ROOT/scripts/build.sh")
+SIGN="$ROOT/build/sparkle-$SPARKLE_VERSION/bin/sign_update"
 REPO="${GITHUB_REPOSITORY:-sabuz796/time-left}"
 
 SHORT=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PLIST")

@@ -8,6 +8,7 @@ STAGE="$ROOT/build/.dmg-src"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp -R "$ROOT/build/.apps/TimeLeft.app" "$STAGE/"
+ln -s /Applications "$STAGE/Applications" # drag-to-install target
 
 mkdir -p "$ROOT/dist"
 hdiutil create \

@@ -25,11 +25,21 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match Info.plist version v$SHORT"
             exit 1
           fi
-          PREV=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/appcast.xml" 2>/dev/null \
-            | sed -n 's:.*<sparkle\:version>\(.*\)</sparkle\:version>.*:\1:p' || true)
-          if [ -n "$PREV" ] && [ "$BUILD" -le "$PREV" ]; then
-            echo "::error::CFBundleVersion $BUILD must be higher than the last release's $PREV"
-            exit 1
+          FEED="$RUNNER_TEMP/previous-appcast.xml"
+          CODE=$(curl -sSL -o "$FEED" -w '%{http_code}' \
+            "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/appcast.xml")
+          # 404 = no release has a feed yet. Anything else unexpected must stop
+          # the release, not skip the check.
+          if [ "$CODE" != 404 ]; then
+            PREV=$(sed -n 's:.*<sparkle\:version>\([0-9]*\)</sparkle\:version>.*:\1:p' "$FEED")
+            if [ "$CODE" != 200 ] || [ -z "$PREV" ]; then
+              echo "::error::Could not read the last release's build number (HTTP $CODE)"
+              exit 1
+            fi
+            if ! [ "$BUILD" -gt "$PREV" ]; then
+              echo "::error::CFBundleVersion $BUILD must be higher than the last release's $PREV"
+              exit 1
+            fi
           fi
 
       # Fail the release before building anything if the calendar/timer math

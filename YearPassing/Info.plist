@@ -30,5 +30,8 @@
     <true/>
     <key>SUScheduledCheckInterval</key>
     <integer>604800</integer>
+    <!-- Sparkle needs this to be longer than the longest check interval (Monthly). -->
+    <key>SUScheduledImpatientCheckInterval</key>
+    <integer>2678400</integer>
 </dict>
 </plist>

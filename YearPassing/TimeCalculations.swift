@@ -34,12 +34,17 @@ func weekOffset(_ calendar: Calendar, date: Date) -> Int {
     return (weekday - calendar.firstWeekday + 7) % 7
 }
 
+/// Today from midnight to midnight. Not startOfDay + 1 day: where clocks jump at
+/// midnight (Cairo, Santiago) the day starts at 01:00 but still ends at 00:00.
+private func today(_ calendar: Calendar, _ now: Date) -> DateInterval {
+    calendar.dateInterval(of: .day, for: now)
+        ?? DateInterval(start: calendar.startOfDay(for: now), duration: 86_400)
+}
+
 func timeLeftLabel(for scope: Scope, now: Date = Date(), calendar: Calendar = .current) -> String {
     switch scope {
     case .day:
-        // +1 day via the calendar (not +24h) so DST-change days are correct
-        let endOfDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        let comps = calendar.dateComponents([.hour, .minute], from: now, to: endOfDay)
+        let comps = calendar.dateComponents([.hour, .minute], from: now, to: today(calendar, now).end)
         return "\(comps.hour ?? 0)h \(comps.minute ?? 0)m left"
     case .week:
         return leftLabel(days: 6 - weekOffset(calendar, date: now))
@@ -63,9 +68,8 @@ private func leftLabel(days: Int) -> String {
 func calculateProgress(now: Date = Date(), calendar: Calendar = .current) -> TimeProgress {
     // Day progress — real elapsed time over the real day length, so 23h/25h
     // clock-change days agree with the "h m left" label.
-    let startOfDay = calendar.startOfDay(for: now)
-    let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? startOfDay.addingTimeInterval(86_400)
-    let dayProgress = now.timeIntervalSince(startOfDay) / endOfDay.timeIntervalSince(startOfDay)
+    let day = today(calendar, now)
+    let dayProgress = now.timeIntervalSince(day.start) / day.duration
 
     // Week, month, year: whole days elapsed plus today's fraction, so all
     // four scopes move smoothly instead of jumping at midnight.
