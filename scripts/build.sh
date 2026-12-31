@@ -28,18 +28,14 @@ fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 SPARKLE_FLAGS=(-F "$SPARKLE" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
-swiftc -O \
-  -target arm64-apple-macos13.0 \
-  -sdk "$SDK" \
-  "${SPARKLE_FLAGS[@]}" \
-  "$ROOT"/TimeLeft/*.swift \
-  -o "$TMP/TimeLeft-arm64"
-swiftc -O \
-  -target x86_64-apple-macos13.0 \
-  -sdk "$SDK" \
-  "${SPARKLE_FLAGS[@]}" \
-  "$ROOT"/TimeLeft/*.swift \
-  -o "$TMP/TimeLeft-x86_64"
+for ARCH in arm64 x86_64; do
+  swiftc -O \
+    -target "$ARCH-apple-macos13.0" \
+    -sdk "$SDK" \
+    "${SPARKLE_FLAGS[@]}" \
+    "$ROOT"/TimeLeft/*.swift \
+    -o "$TMP/TimeLeft-$ARCH"
+done
 lipo -create "$TMP/TimeLeft-arm64" "$TMP/TimeLeft-x86_64" \
   -output "$APP/Contents/MacOS/TimeLeft"
 cp "$ROOT/TimeLeft/Info.plist" "$APP/Contents/Info.plist"
